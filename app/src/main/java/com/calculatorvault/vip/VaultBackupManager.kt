@@ -29,6 +29,7 @@ internal class VaultBackupManager(private val context: Context) {
         val work = File(context.cacheDir, "vault-backup-${UUID.randomUUID()}")
         val zip = File(work, "backup.zip")
         val encrypted = File(work, "backup.cvb")
+        var exportedCount = 0
         try {
             require(password.size >= 10) { "Backup password must contain at least 10 characters." }
             require(work.mkdirs()) { "Could not create temporary backup workspace." }
@@ -36,7 +37,6 @@ internal class VaultBackupManager(private val context: Context) {
                 output.putNextEntry(ZipEntry("CV_BACKUP_V1"))
                 output.write("Calculator Vault VIP portable backup v1".toByteArray(Charsets.UTF_8))
                 output.closeEntry()
-                var count = 0
                 roots.forEach { (category, directory) ->
                     if (!directory.exists()) return@forEach
                     require(encryption.migrateDirectory(directory)) { "Could not prepare $category vault." }
@@ -47,17 +47,16 @@ internal class VaultBackupManager(private val context: Context) {
                             output.putNextEntry(ZipEntry("$category/${source.name}"))
                             FileInputStream(clear).use { it.copyTo(output) }
                             output.closeEntry()
-                            count++
+                            exportedCount++
                         } finally { clear.delete() }
                     }
                 }
-                require(count > 0) { "There are no vault files to back up yet." }
             }
             check(PasswordBackupCipher.encryptFile(zip, encrypted, password)) { "Could not encrypt backup archive." }
             context.contentResolver.openOutputStream(destination, "wt")?.use { output ->
                 FileInputStream(encrypted).use { it.copyTo(output) }
             } ?: error("Could not open the selected backup destination.")
-            Result.success(count)
+            Result.success(exportedCount)
         } catch (e: Exception) {
             Result.failure(e)
         } finally {
@@ -125,7 +124,7 @@ internal class VaultBackupManager(private val context: Context) {
                     input.closeEntry()
                     entry = input.nextEntry
                 }
-                require(foundManifest && count > 0) { "Backup is empty or missing its manifest." }
+                require(foundManifest) { "Backup is empty or missing its manifest." }
             }
             // Commit only after every archive entry has been validated and encrypted.
             staged.forEach { (archivePath, encryptedFile) ->
