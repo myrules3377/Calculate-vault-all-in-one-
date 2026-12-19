@@ -79,7 +79,6 @@ private fun VaultApp() {
     val credentialStore = remember { PinCredentialStore(context) }
     var page by remember { mutableStateOf(Page.CALCULATOR) }
     var pickerInProgress by remember { mutableStateOf(false) }
-    val latestPickerInProgress by rememberUpdatedState(pickerInProgress)
     val navigation = remember { VaultNavigationHistory() }
     var pin by remember { mutableStateOf("") }
     var firstPin by remember { mutableStateOf("") }
@@ -112,7 +111,7 @@ private fun VaultApp() {
     val latestPage by rememberUpdatedState(page)
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP && latestPage != Page.CALCULATOR && !latestPickerInProgress && VaultSettings(context).autoLockEnabled) {
+            if (event == Lifecycle.Event.ON_STOP && latestPage != Page.CALCULATOR && !pickerInProgress && VaultSettings(context).autoLockEnabled) {
                 resetToCalculator()
             }
         }
