@@ -581,6 +581,10 @@ private fun DetailContent(page: Page, setPickerInProgress: (Boolean) -> Unit) {
             )
         }
         Page.RECOVERY -> {
+            Text("RECYCLE BIN — DELETED VAULT FILES", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            RecycleBinContent()
+            Spacer(Modifier.height(16.dp))
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Card)
                 .border(1.dp, Hairline, RoundedCornerShape(20.dp)).padding(17.dp)) {
                 Text("DEVICE KEY WARNING", color = Gold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
