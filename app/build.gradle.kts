@@ -14,6 +14,14 @@ android {
         versionName = "1.0.0"
     }
     buildFeatures { compose = true }
+    buildTypes {
+        getByName("debug") {
+            // Keep the installable debug APK compact on lower-memory Android phones.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
