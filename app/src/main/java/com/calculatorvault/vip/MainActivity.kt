@@ -191,10 +191,12 @@ private fun VaultApp() {
             }
             "±" -> {
                 val start = expression.indexOfLast { it in "+−×÷" } + 1
-                val token = expression.substring(start)
-                expression = when {
-                    token.startsWith("-") -> expression.removeRange(start, start + 1)
-                    else -> expression.substring(0, start) + "-" + token
+                val hasUnaryMinus = start > 0 && expression[start - 1] == '−' &&
+                    (start == 1 || expression[start - 2] in "+−×÷")
+                expression = if (hasUnaryMinus) {
+                    expression.removeRange(start - 1, start)
+                } else {
+                    expression.substring(0, start) + "−" + expression.substring(start)
                 }
                 output = calculate(expression)?.takeIf { it != expression } ?: ""
             }
@@ -472,44 +474,47 @@ private fun DetailContent(page: Page) {
 
 internal fun calculate(raw: String): String? {
     return try {
-        val parser = CalculatorExpressionParser(raw.replace("×", "*").replace("÷", "/").replace("−", "-"))
-        val result = parser.parse()
-        if (!result.isFinite()) null
-        else java.math.BigDecimal.valueOf(result).stripTrailingZeros().toPlainString()
-    } catch (_: Exception) { null }
+        val normalized = raw.replace("×", "*").replace("÷", "/").replace("−", "-")
+        val result = CalculatorExpressionParser(normalized).parse()
+        result.stripTrailingZeros().toPlainString()
+    } catch (_: Exception) {
+        null
+    }
 }
 
 private class CalculatorExpressionParser(private val source: String) {
     private var index = 0
+    private val mathContext = java.math.MathContext.DECIMAL128
 
-    fun parse(): Double {
+    fun parse(): java.math.BigDecimal {
+        require(source.isNotBlank() && source.length <= 128) { "Invalid expression length" }
         val value = expression()
-        if (index != source.length) throw IllegalArgumentException("Unexpected input")
+        require(index == source.length) { "Unexpected input" }
         return value
     }
 
-    private fun expression(): Double {
+    private fun expression(): java.math.BigDecimal {
         var value = term()
         while (index < source.length) {
             value = when (source[index]) {
-                '+' -> { index++; value + term() }
-                '-' -> { index++; value - term() }
+                '+' -> { index++; value.add(term(), mathContext) }
+                '-' -> { index++; value.subtract(term(), mathContext) }
                 else -> return value
             }
         }
         return value
     }
 
-    private fun term(): Double {
+    private fun term(): java.math.BigDecimal {
         var value = factor()
         while (index < source.length) {
             value = when (source[index]) {
-                '*' -> { index++; value * factor() }
+                '*' -> { index++; value.multiply(factor(), mathContext) }
                 '/' -> {
                     index++
                     val divisor = factor()
-                    if (divisor == 0.0) throw ArithmeticException("Division by zero")
-                    value / divisor
+                    require(divisor.compareTo(java.math.BigDecimal.ZERO) != 0) { "Division by zero" }
+                    value.divide(divisor, mathContext)
                 }
                 else -> return value
             }
@@ -517,23 +522,29 @@ private class CalculatorExpressionParser(private val source: String) {
         return value
     }
 
-    private fun factor(): Double {
-        if (index >= source.length) throw IllegalArgumentException("Missing number")
+    private fun factor(): java.math.BigDecimal {
+        require(index < source.length) { "Missing number" }
         if (source[index] == '+') { index++; return factor() }
-        if (source[index] == '-') { index++; return -factor() }
+        if (source[index] == '-') { index++; return factor().negate(mathContext) }
+
         val start = index
         var decimalSeen = false
         while (index < source.length) {
             val ch = source[index]
-            if (ch.isDigit()) index++
-            else if (ch == '.' && !decimalSeen) { decimalSeen = true; index++ }
-            else break
+            when {
+                ch.isDigit() -> index++
+                ch == '.' && !decimalSeen -> { decimalSeen = true; index++ }
+                else -> break
+            }
         }
-        if (start == index) throw IllegalArgumentException("Invalid number")
-        val number = source.substring(start, index).toDouble()
-        return if (index < source.length && source[index] == '%') {
+        require(start != index) { "Invalid number" }
+        val numberText = source.substring(start, index)
+        require(numberText != ".") { "Invalid decimal" }
+        var number = java.math.BigDecimal(numberText)
+        if (index < source.length && source[index] == '%') {
             index++
-            number / 100.0
-        } else number
+            number = number.divide(java.math.BigDecimal("100"), mathContext)
+        }
+        return number
     }
 }
