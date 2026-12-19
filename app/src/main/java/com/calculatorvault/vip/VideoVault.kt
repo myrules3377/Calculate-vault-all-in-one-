@@ -28,6 +28,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.PlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.datasource.DefaultDataSource
@@ -111,6 +113,7 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
     var message by remember { mutableStateOf("Videos are copied into this app's private files area.") }
     var activePlayer by remember { mutableStateOf<ExoPlayer?>(null) }
     var playbackReady by remember { mutableStateOf(false) }
+    var buffering by remember { mutableStateOf(false) }
     var playerError by remember { mutableStateOf(false) }
 
     fun refresh() {
@@ -153,6 +156,7 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
         activePlayer?.release()
         activePlayer = null
         playbackReady = false
+        buffering = selected != null
         playerError = false
         val target = selected
         if (target != null) {
@@ -176,6 +180,17 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
                     mediaSource = ProgressiveMediaSource.Factory(DefaultDataSource.Factory(context))
                         .createMediaSource(mediaItem)
                 }
+                player.addListener(object : Player.Listener {
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        buffering = playbackState == Player.STATE_BUFFERING
+                    }
+
+                    override fun onPlayerError(error: PlaybackException) {
+                        playerError = true
+                        buffering = false
+                        message = "Playback error: ${error.message ?: "unsupported or damaged video"}"
+                    }
+                })
                 activePlayer = player
                 player.setMediaSource(mediaSource)
                 player.playWhenReady = true
@@ -185,6 +200,7 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
                 activePlayer?.release()
                 activePlayer = null
                 playerError = true
+                buffering = false
                 message = "Video could not start: ${error.message ?: "unsupported or damaged file"}"
             }
         }
@@ -320,7 +336,8 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
                         update = { it.player = activePlayer },
                         modifier = Modifier.fillMaxSize()
                     )
-                } else if (!playerError) {
+                }
+                if ((activePlayer == null || buffering) && !playerError) {
                     CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color(0xFFFFD700))
                 }
                 Column(
