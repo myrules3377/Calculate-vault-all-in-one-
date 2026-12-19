@@ -53,7 +53,7 @@ internal class DocumentsVaultRepository(private val context: Context) {
             val mime = context.contentResolver.getType(uri)
             if (!isSupportedDocumentMimeType(mime)) return@forEach
             val originalName = queryDocumentName(context, uri)
-            val safeName = originalName.substringAfterLast('/').substringAfterLast('\\\\')
+            val safeName = originalName.substringAfterLast('/').substringAfterLast('\\')
                 .replace(Regex("[^A-Za-z0-9._ -]"), "_").take(100).ifBlank { "document" }
             val extension = safeName.substringAfterLast('.', "")
                 .lowercase().takeIf { it.matches(Regex("[a-z0-9]{1,8}")) } ?: "file"
