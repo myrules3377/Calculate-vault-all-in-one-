@@ -1,6 +1,8 @@
 package com.calculatorvault.vip
 
 import android.content.Context
+import android.app.Activity
+import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.view.View
@@ -35,6 +37,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -144,6 +147,9 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
     var playerError by remember { mutableStateOf(false) }
     var exportTarget by remember { mutableStateOf<VaultVideo?>(null) }
     var exporting by remember { mutableStateOf(false) }
+    var showPlayerControls by remember { mutableStateOf(true) }
+    var aspectMode by remember { mutableStateOf("FIT") }
+    var forcedOrientation by remember { mutableStateOf(false) }
 
     fun refresh() {
         scope.launch {
@@ -380,53 +386,96 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
                 if (activePlayer != null) {
                     AndroidView(
                         factory = { viewContext -> PlayerView(viewContext).apply {
-                            useController = true
+                            useController = false
                             player = activePlayer
                             keepScreenOn = true
+                            resizeMode = when (aspectMode) {
+                                "FILL" -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                                "ZOOM" -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                                else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            }
                         } },
-                        update = { it.player = activePlayer },
+                        update = { view ->
+                            view.player = activePlayer
+                            view.resizeMode = when (aspectMode) {
+                                "FILL" -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                                "ZOOM" -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                                else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            }
+                            val frame = view.findViewById<AspectRatioFrameLayout>(androidx.media3.ui.R.id.exo_content_frame)
+                            if (frame != null) {
+                                frame.setAspectRatio(when (aspectMode) {
+                                    "16:9" -> 16f / 9f
+                                    "4:3" -> 4f / 3f
+                                    else -> 0f
+                                })
+                            }
+                        },
                         modifier = Modifier.fillMaxSize()
                     )
                 }
                 if ((activePlayer == null || buffering) && !playerError) {
                     CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color(0xFFFFD700))
                 }
-                Column(
-                    Modifier.align(Alignment.TopCenter).fillMaxWidth()
-                        .background(Color(0x99000000)).padding(horizontal = 12.dp, vertical = 10.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = {
-                            activePlayer?.release()
-                            activePlayer = null
-                            playbackReady = false
-                            selected = null
-                        }) { Text("CLOSE", color = Color(0xFFFFD700), fontWeight = FontWeight.Bold) }
-                        Text(video.file.name, color = Color.White, fontSize = 11.sp,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f))
-                        Text("${currentIndex + 1}/${videos.size}", color = Color(0xFF00E5FF), fontSize = 11.sp)
+                Box(
+                    Modifier.fillMaxSize().clickable { showPlayerControls = !showPlayerControls }
+                )
+                if (showPlayerControls) {
+                    Column(
+                        Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                            .background(Color(0x99000000)).padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = {
+                                activePlayer?.release()
+                                activePlayer = null
+                                playbackReady = false
+                                selected = null
+                                (context as? Activity)?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                            }) { Text("CLOSE", color = Color(0xFFFFD700), fontWeight = FontWeight.Bold) }
+                            Text(video.file.name, color = Color.White, fontSize = 10.sp,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            TextButton(onClick = {
+                                val activity = context as? Activity
+                                if (activity != null) {
+                                    forcedOrientation = !forcedOrientation
+                                    activity.requestedOrientation = if (forcedOrientation)
+                                        ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                    else ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                                }
+                            }) { Text(if (forcedOrientation) "PORTRAIT" else "ROTATE", color = Color(0xFF00E5FF), fontSize = 10.sp) }
+                        }
+                    }
+                    Column(
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                            .background(Color(0x99000000)).padding(horizontal = 8.dp, vertical = 8.dp)
+                    ) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically) {
+                            listOf("FIT", "FILL", "ZOOM", "16:9", "4:3", "STRETCH").forEach { mode ->
+                                TextButton(onClick = { aspectMode = mode }) {
+                                    Text(mode, color = if (aspectMode == mode) Color(0xFFFFD700) else Color.White,
+                                        fontSize = 9.sp, fontWeight = if (aspectMode == mode) FontWeight.Bold else FontWeight.Normal)
+                                }
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                            TextButton(onClick = {
+                                activePlayer?.let { player ->
+                                    if (player.isPlaying) player.pause() else player.play()
+                                }
+                            }) {
+                                Text(if (activePlayer?.isPlaying == true) "PAUSE" else "PLAY",
+                                    color = Color(0xFFFFD700), fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                 }
                 if (playerError) {
                     Text("This video cannot be played on this device.",
                         color = Color.White, modifier = Modifier.align(Alignment.Center))
                 }
-                Row(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                        .background(Color(0x99000000)).padding(12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TextButton(onClick = { playAdjacent(-1) }, enabled = currentIndex > 0) {
-                        Icon(Icons.Rounded.SkipPrevious, null, tint = if (currentIndex > 0) Color(0xFFFFD700) else Color.Gray)
-                        Text("PREVIOUS", color = if (currentIndex > 0) Color(0xFFFFD700) else Color.Gray)
-                    }
-                    TextButton(onClick = { playAdjacent(1) }, enabled = currentIndex in 0 until videos.lastIndex) {
-                        Text("NEXT VIDEO", color = if (currentIndex < videos.lastIndex) Color(0xFFFFD700) else Color.Gray)
-                        Icon(Icons.Rounded.SkipNext, null, tint = if (currentIndex < videos.lastIndex) Color(0xFFFFD700) else Color.Gray)
-                    }
-                }
+
             }
         }
     }
