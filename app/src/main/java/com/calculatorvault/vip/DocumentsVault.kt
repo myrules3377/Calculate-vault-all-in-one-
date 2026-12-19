@@ -233,6 +233,7 @@ internal fun DocumentsVaultContent(onPickerStateChanged: (Boolean) -> Unit = {})
                                     val viewIntent = Intent(Intent.ACTION_VIEW)
                                         .setDataAndType(contentUri, documentMimeType(displayName))
                                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    onPickerStateChanged(true)
                                     context.startActivity(Intent.createChooser(viewIntent, "Open document with"))
                                     message = "Opening $displayName..."
                                 } catch (_: ActivityNotFoundException) {
