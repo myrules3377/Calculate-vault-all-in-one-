@@ -225,19 +225,42 @@ internal fun PhotoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
             color = Color(0xFF9A9AA8), fontSize = 10.sp, lineHeight = 15.sp)
     }
     openedPhoto?.let { photo ->
-        val preview = openedPreview
-        val fullBitmap by produceState<Bitmap?>(initialValue = null, key1 = photo.file.absolutePath) {
-            value = try { repository.loadPreview(photo, fullSize = true) } catch (_: Exception) { null }
+        // Show the already-decoded grid thumbnail immediately. Load a sharper image
+        // in the background and replace it only when decoding has actually succeeded.
+        var visibleBitmap by remember(photo.file.absolutePath) { mutableStateOf(openedPreview) }
+        var loadingInitial by remember(photo.file.absolutePath) { mutableStateOf(visibleBitmap == null) }
+        var imageFailed by remember(photo.file.absolutePath) { mutableStateOf(false) }
+
+        LaunchedEffect(photo.file.absolutePath) {
+            if (visibleBitmap == null) {
+                val quickPreview = runCatching { repository.loadPreview(photo, fullSize = false) }.getOrNull()
+                if (quickPreview != null) visibleBitmap = quickPreview
+            }
+            loadingInitial = false
+
+            // Full-resolution enhancement is non-blocking: it must never hide the
+            // preview or keep a spinner over a photo that is already visible.
+            val highResolution = runCatching {
+                repository.loadPreview(photo, fullSize = true)
+            }.getOrNull()
+            if (highResolution != null) {
+                visibleBitmap = highResolution
+            } else if (visibleBitmap == null) {
+                imageFailed = true
+            }
         }
+
         Dialog(onDismissRequest = { openedPhoto = null; openedPreview = null }) {
             Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-                val visibleBitmap = fullBitmap ?: preview
-                if (visibleBitmap != null) {
-                    Image(visibleBitmap.asImageBitmap(), contentDescription = "Opened private photo",
+                val bitmap = visibleBitmap
+                if (bitmap != null) {
+                    Image(bitmap.asImageBitmap(), contentDescription = "Opened private photo",
                         modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-                }
-                if (fullBitmap == null) {
+                } else if (loadingInitial) {
                     CircularProgressIndicator(color = Color(0xFFFFD700), modifier = Modifier.align(Alignment.Center))
+                } else if (imageFailed) {
+                    Text("Photo could not be decoded. The encrypted file may be damaged or use an unsupported format.",
+                        color = Color.White, modifier = Modifier.align(Alignment.Center).padding(24.dp))
                 }
                 TextButton(onClick = { openedPhoto = null; openedPreview = null },
                     modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)) {
