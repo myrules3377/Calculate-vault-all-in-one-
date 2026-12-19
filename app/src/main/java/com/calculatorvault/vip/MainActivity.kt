@@ -35,6 +35,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -68,6 +71,7 @@ private data class Feature(val name: String, val caption: String, val icon: andr
 @Composable
 private fun VaultApp() {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val credentialStore = remember { PinCredentialStore(context) }
     var page by remember { mutableStateOf(Page.CALCULATOR) }
     var pin by remember { mutableStateOf("") }
@@ -77,6 +81,19 @@ private fun VaultApp() {
     var expression by remember { mutableStateOf("0") }
     var output by remember { mutableStateOf("0") }
     val history = remember { mutableStateListOf<String>() }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && page != Page.CALCULATOR) {
+                page = Page.CALCULATOR
+                pin = ""
+                firstPin = ""
+                pinMessage = ""
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     BackHandler(enabled = page != Page.CALCULATOR) {
         if (page == Page.PIN) {
