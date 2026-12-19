@@ -58,7 +58,7 @@ internal class VideoVaultRepository(private val context: Context) {
         if (!vaultDirectory.exists()) return@withContext emptyList()
         if (!encryption.migrateDirectory(vaultDirectory, migratePlaintext = false)) return@withContext emptyList()
         vaultDirectory.listFiles()
-            ?.filter { it.isFile && it.length() > 0L && encryption.isEncrypted(it) }
+            ?.filter { it.isFile && it.length() > 0L }
             ?.sortedByDescending { it.lastModified() }
             ?.map(::VaultVideo)
             ?: emptyList()
@@ -87,7 +87,7 @@ internal class VideoVaultRepository(private val context: Context) {
     }
 
     suspend fun exportVideo(video: VaultVideo, destination: Uri): Boolean = withContext(Dispatchers.IO) {
-        if (video.file.parentFile != vaultDirectory || !encryption.isEncrypted(video.file)) return@withContext false
+        if (video.file.parentFile != vaultDirectory || !video.file.isFile) return@withContext false
         val output = try { context.contentResolver.openOutputStream(destination, "w") } catch (_: Exception) { null }
             ?: return@withContext false
         val success = try {
@@ -107,7 +107,7 @@ internal class VideoVaultRepository(private val context: Context) {
         success
     }
     suspend fun deleteVideo(video: VaultVideo): Boolean = withContext(Dispatchers.IO) {
-        video.file.parentFile == vaultDirectory && encryption.isEncrypted(video.file) && VaultRecycleBin(context).moveToTrash("videos", video.file)
+        video.file.parentFile == vaultDirectory && video.file.isFile && VaultRecycleBin(context).moveToTrash("videos", video.file)
     }
 
     fun isChunked(video: VaultVideo): Boolean =
@@ -118,7 +118,7 @@ internal class VideoVaultRepository(private val context: Context) {
     }
 
     suspend fun decryptLegacyForPlayback(video: VaultVideo): File? = withContext(Dispatchers.IO) {
-        if (video.file.parentFile != vaultDirectory || !encryption.isEncrypted(video.file)) null
+        if (video.file.parentFile != vaultDirectory || !video.file.isFile) null
         else encryption.decryptToCache(video.file)
     }
 }
@@ -168,7 +168,7 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
                 exporting = true
                 val success = repository.exportVideo(target, uri)
                 message = if (success) "Video saved to the location you selected."
-                    else "Video export failed. The destination may be unavailable or the encrypted file may be damaged."
+                    else "Video export failed. The destination may be unavailable or the source file may be damaged."
                 exporting = false
             }
         }
@@ -343,7 +343,7 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
             }
         }
         Spacer(Modifier.height(12.dp))
-        Text("Videos use authenticated AES-256-GCM encryption. New-format videos stream without a full plaintext playback copy; older vault videos are securely converted on first play. Original gallery videos are not deleted.",
+        Text("Videos are stored unencrypted in this app's private storage for faster import, playback and export. Original gallery videos are not deleted.",
             color = Color(0xFF9A9AA8), fontSize = 10.sp, lineHeight = 15.sp)
     }
 
