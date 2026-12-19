@@ -520,7 +520,7 @@ private fun DetailContent(page: Page) {
         scope.launch {
             backupBusy = true
             val secret = backupPassword.toCharArray()
-            val result = try { backupManager.restoreBackup(source, secret) } finally { secret.fill('\\u0000') }
+            val result = try { backupManager.restoreBackup(source, secret) } finally { secret.fill('\u0000') }
             backupMessage = result.fold(
                 { count ->
                     settings.lastRestoreAt = System.currentTimeMillis()
