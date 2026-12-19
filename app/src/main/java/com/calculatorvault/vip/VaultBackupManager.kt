@@ -57,7 +57,7 @@ internal class VaultBackupManager(private val context: Context) {
             context.contentResolver.openOutputStream(destination, "wt")?.use { output ->
                 FileInputStream(encrypted).use { it.copyTo(output) }
             } ?: error("Could not open the selected backup destination.")
-            Result.success(roots.values.sumOf { it.listFiles()?.count { f -> f.isFile && encryption.isEncrypted(f) } ?: 0 })
+            Result.success(count)
         } catch (e: Exception) {
             Result.failure(e)
         } finally {
@@ -71,6 +71,7 @@ internal class VaultBackupManager(private val context: Context) {
         val zip = File(work, "backup.zip")
         val staging = File(work, "staged")
         val committed = mutableListOf<File>()
+        val staged = linkedMapOf<String, File>()
         try {
             require(password.size >= 10) { "Backup password must contain at least 10 characters." }
             require(work.mkdirs()) { "Could not create temporary restore workspace." }
