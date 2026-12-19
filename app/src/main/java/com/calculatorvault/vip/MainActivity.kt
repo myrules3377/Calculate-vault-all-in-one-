@@ -103,9 +103,10 @@ private fun VaultApp() {
         }
     }
 
+    val latestPage by rememberUpdatedState(page)
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP && page != Page.CALCULATOR) {
+            if (event == Lifecycle.Event.ON_STOP && latestPage != Page.CALCULATOR) {
                 resetToCalculator()
             }
         }
@@ -522,7 +523,7 @@ private fun DetailContent(page: Page) {
         }
     }
     Spacer(Modifier.height(18.dp))
-    Text("PHASE 1 DESIGN FOUNDATION • SECURITY FEATURES NOT YET ACTIVE", color = Muted, fontSize = 8.sp, letterSpacing = .7.sp)
+    Text("NAVIGATION ACTIVE • VAULT OPERATIONS ROLL OUT IN THEIR PHASES", color = Muted, fontSize = 8.sp, letterSpacing = .7.sp)
 }
 
 internal fun calculate(raw: String): String? {
