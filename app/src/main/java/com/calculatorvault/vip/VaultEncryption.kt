@@ -19,7 +19,10 @@ import javax.crypto.spec.GCMParameterSpec
  * AES-256-GCM storage backed by a non-exportable Android Keystore key.
  * File format: 4-byte magic, 12-byte IV, authenticated ciphertext + 16-byte tag.
  */
-internal class VaultEncryption(private val context: Context) {
+internal class VaultEncryption(
+    private val context: Context?,
+    private val testKeyProvider: (() -> SecretKey)? = null
+) {
     companion object {
         private const val KEY_ALIAS = "calculator_vault_file_key_v1"
         private val MAGIC = byteArrayOf(0x43, 0x56, 0x47, 0x31) // CVG1
@@ -28,6 +31,7 @@ internal class VaultEncryption(private val context: Context) {
     }
 
     private fun key(): SecretKey {
+        testKeyProvider?.let { return it() }
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
@@ -157,7 +161,8 @@ internal class VaultEncryption(private val context: Context) {
     }
 
     fun decryptToCache(file: File): File? {
-        val cache = File(context.cacheDir, "vault-preview")
+        val appContext = context ?: return null
+        val cache = File(appContext.cacheDir, "vault-preview")
         val output = File(cache, file.name + ".clear")
         if (!decrypt(file, output)) return null
         return output
