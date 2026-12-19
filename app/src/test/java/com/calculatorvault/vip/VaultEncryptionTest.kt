@@ -74,4 +74,41 @@ class VaultEncryptionTest {
         assertTrue(crypto.decrypt(legacy, restored))
         assertArrayEquals(original, restored.readBytes())
     }
+
+    @Test
+    fun chunkedVideoEncryptionSupportsAuthenticatedRandomAccessAndFullRestore() {
+        val directory = Files.createTempDirectory("vault-chunked-test").toFile()
+        val source = ByteArray(VaultEncryption.CHUNK_SIZE + 12345) { (it * 31).toByte() }
+        val encrypted = File(directory, "video.cvg")
+        val restored = File(directory, "restored-video.bin")
+        val crypto = testCipher()
+
+        assertTrue(crypto.encryptChunked(ByteArrayInputStream(source), encrypted))
+        assertTrue(crypto.isEncrypted(encrypted))
+        assertTrue(crypto.isChunked(encrypted))
+        val info = crypto.chunkedInfo(encrypted)
+        assertTrue(info.chunkCount == 2L)
+        assertArrayEquals(source.copyOfRange(VaultEncryption.CHUNK_SIZE, source.size),
+            crypto.decryptChunk(encrypted, info, 1L))
+        assertTrue(crypto.decrypt(encrypted, restored))
+        assertArrayEquals(source, restored.readBytes())
+    }
+
+    @Test
+    fun chunkedVideoRejectsTamperedChunkWithoutReplacingExistingRestore() {
+        val directory = Files.createTempDirectory("vault-chunked-tamper-test").toFile()
+        val encrypted = File(directory, "video.cvg")
+        val restored = File(directory, "restored.bin")
+        val crypto = testCipher()
+        assertTrue(crypto.encryptChunked(ByteArrayInputStream(ByteArray(100_000) { it.toByte() }), encrypted))
+        restored.writeText("keep-existing-data")
+
+        val bytes = encrypted.readBytes()
+        bytes[bytes.lastIndex] = (bytes.last().toInt() xor 0x01).toByte()
+        encrypted.writeBytes(bytes)
+
+        assertFalse(crypto.decrypt(encrypted, restored))
+        assertTrue(restored.readText() == "keep-existing-data")
+    }
+
 }
