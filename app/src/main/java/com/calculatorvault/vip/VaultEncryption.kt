@@ -19,8 +19,8 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * AES-256-GCM storage backed by a non-exportable Android Keystore key.
- * File format: 4-byte magic, 12-byte IV, authenticated ciphertext + 16-byte tag.
+ * Fast unencrypted storage for new vault items, plus backward-compatible
+ * AES-GCM readers for files created by earlier app versions.
  */
 internal class VaultEncryption(
     private val context: Context?,
