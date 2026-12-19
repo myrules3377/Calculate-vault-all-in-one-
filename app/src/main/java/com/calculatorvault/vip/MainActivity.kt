@@ -113,6 +113,7 @@ private fun VaultApp() {
     val latestPage by rememberUpdatedState(page)
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && pickerInProgress) pickerInProgress = false
             if (event == Lifecycle.Event.ON_STOP && latestPage != Page.CALCULATOR && !pickerInProgress) {
                 VaultEncryption(context).clearPreviewCache()
                 if (VaultSettings(context).autoLockEnabled) resetToCalculator()
