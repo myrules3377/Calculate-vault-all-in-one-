@@ -43,6 +43,17 @@ internal data class VaultPhoto(val file: File)
 internal fun isSupportedPhotoMimeType(mimeType: String?): Boolean =
     mimeType?.startsWith("image/", ignoreCase = true) == true
 
+/** Selects a power-of-two sample to keep decoded previews within a safe dimension. */
+internal fun calculatePhotoSampleSize(width: Int, height: Int, maxDimension: Int): Int {
+    if (width <= 0 || height <= 0 || maxDimension <= 0) return 1
+    var sample = 1
+    while (width / sample > maxDimension || height / sample > maxDimension) {
+        if (sample > Int.MAX_VALUE / 2) break
+        sample *= 2
+    }
+    return sample
+}
+
 internal class PhotoVaultRepository(private val context: Context) {
     private val vaultDirectory = File(context.filesDir, "photo-vault")
     private val encryption = VaultEncryption(context)
@@ -85,7 +96,13 @@ internal class PhotoVaultRepository(private val context: Context) {
     suspend fun loadPreview(photo: VaultPhoto, fullSize: Boolean = false): Bitmap? = withContext(Dispatchers.IO) {
         val clearFile = encryption.decryptToCache(photo.file) ?: return@withContext null
         try {
-            val options = BitmapFactory.Options().apply { inSampleSize = if (fullSize) 1 else 4 }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(clearFile.absolutePath, bounds)
+            val maxDimension = if (fullSize) 2048 else 640
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = calculatePhotoSampleSize(bounds.outWidth, bounds.outHeight, maxDimension)
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
             BitmapFactory.decodeFile(clearFile.absolutePath, options)
         } finally {
             clearFile.delete()
