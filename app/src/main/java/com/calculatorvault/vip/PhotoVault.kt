@@ -8,7 +8,6 @@ import android.os.Build
 import android.net.Uri
 import android.app.Activity
 import android.content.IntentSender
-import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.LruCache
