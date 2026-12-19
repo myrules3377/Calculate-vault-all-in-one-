@@ -509,7 +509,7 @@ private fun DetailContent(page: Page) {
     } else {
         val rows = when (page) {
             Page.APPS -> listOf("Protected apps", "Choose apps", "Unlock method", "Lock behavior")
-            Page.SECURITY -> listOf("Secret PIN", "Biometric unlock", "Automatic locking", "Privacy status")
+            Page.SECURITY -> listOf("PIN: salted PBKDF2-HMAC-SHA256", "Vault files: AES-256-GCM", "Encryption key: Android Keystore", "App backup: disabled")
             Page.RECOVERY -> listOf("Recovery method", "Backup preferences", "Recovery guidance")
             else -> listOf("Appearance", "Auto-lock", "Privacy", "About Calculator Vault VIP")
         }
