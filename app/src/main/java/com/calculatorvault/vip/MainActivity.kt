@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -66,16 +67,87 @@ private data class Feature(val name: String, val caption: String, val icon: andr
 
 @Composable
 private fun VaultApp() {
+    val context = LocalContext.current
+    val credentialStore = remember { PinCredentialStore(context) }
     var page by remember { mutableStateOf(Page.CALCULATOR) }
     var pin by remember { mutableStateOf("") }
+    var firstPin by remember { mutableStateOf("") }
+    var pinStage by remember { mutableStateOf(if (credentialStore.isConfigured()) PinStage.UNLOCK else PinStage.CREATE) }
+    var pinMessage by remember { mutableStateOf("") }
     var expression by remember { mutableStateOf("0") }
     var output by remember { mutableStateOf("0") }
     val history = remember { mutableStateListOf<String>() }
 
     BackHandler(enabled = page != Page.CALCULATOR) {
-        page = when (page) {
-            Page.PIN, Page.HOME -> Page.CALCULATOR
-            else -> Page.HOME
+        if (page == Page.PIN) {
+            pin = ""
+            firstPin = ""
+            pinMessage = ""
+            page = Page.CALCULATOR
+        } else {
+            page = if (page == Page.HOME) Page.CALCULATOR else Page.HOME
+        }
+    }
+
+    fun openPrivateAccess() {
+        pin = ""
+        firstPin = ""
+        pinMessage = ""
+        pinStage = if (credentialStore.isConfigured()) PinStage.UNLOCK else PinStage.CREATE
+        page = Page.PIN
+    }
+
+    fun submitPin() {
+        when (pinStage) {
+            PinStage.CREATE -> {
+                if (pin.length !in 4..6) {
+                    pinMessage = "PIN 4 se 6 digits ka hona chahiye."
+                } else {
+                    firstPin = pin
+                    pin = ""
+                    pinStage = PinStage.CONFIRM
+                    pinMessage = "Wohi PIN dobara enter karein."
+                }
+            }
+            PinStage.CONFIRM -> {
+                if (pin != firstPin) {
+                    firstPin = ""
+                    pin = ""
+                    pinStage = PinStage.CREATE
+                    pinMessage = "PIN match nahi hua. Dobara set karein."
+                } else if (credentialStore.savePin(pin)) {
+                    pin = ""
+                    firstPin = ""
+                    pinMessage = ""
+                    page = Page.HOME
+                } else {
+                    pin = ""
+                    pinMessage = "PIN save nahi ho saka. Dobara koshish karein."
+                }
+            }
+            PinStage.UNLOCK -> {
+                when (val result = credentialStore.verifyPin(pin)) {
+                    PinCheckResult.Success -> {
+                        pin = ""
+                        pinMessage = ""
+                        page = Page.HOME
+                    }
+                    PinCheckResult.Invalid -> {
+                        pin = ""
+                        pinMessage = "PIN ghalat hai. Dobara koshish karein."
+                    }
+                    PinCheckResult.NotConfigured -> {
+                        pin = ""
+                        pinStage = PinStage.CREATE
+                        pinMessage = "PIN setup dobara shuru karein."
+                    }
+                    is PinCheckResult.Locked -> {
+                        pin = ""
+                        val waitSeconds = (result.remainingMillis + 999) / 1000
+                        pinMessage = "5 ghalat attempts ho chuki hain. $waitSeconds seconds baad try karein."
+                    }
+                }
+            }
         }
     }
 
@@ -83,7 +155,10 @@ private fun VaultApp() {
         val operators = listOf("+", "−", "×", "÷")
         when (value) {
             "AC" -> { expression = "0"; output = "0" }
-            "DEL" -> { expression = expression.dropLast(1).ifEmpty { "0" }; output = calculate(expression)?.takeIf { it != expression } ?: "" }
+            "DEL" -> {
+                expression = expression.dropLast(1).ifEmpty { "0" }
+                output = calculate(expression)?.takeIf { it != expression } ?: ""
+            }
             "=" -> {
                 val answer = calculate(expression)
                 if (answer != null) {
@@ -102,9 +177,7 @@ private fun VaultApp() {
                 val token = expression.substring(start)
                 expression = when {
                     token.startsWith("-") -> expression.removeRange(start, start + 1)
-                    token.isNotEmpty() && token != "0" -> expression.substring(0, start) + "-" + token
-                    token.isEmpty() || token == "0" -> expression.substring(0, start) + "-" + token
-                    else -> expression
+                    else -> expression.substring(0, start) + "-" + token
                 }
                 output = calculate(expression)?.takeIf { it != expression } ?: ""
             }
@@ -132,14 +205,29 @@ private fun VaultApp() {
         Surface(Modifier.fillMaxSize().background(Void).windowInsetsPadding(WindowInsets.safeDrawing), color = Void) {
             AnimatedContent(page, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "page") { target ->
                 when (target) {
-                    Page.CALCULATOR -> CalculatorPage(expression, output, history.firstOrNull(), ::key) { pin = ""; page = Page.PIN }
-                    Page.PIN -> PinPage(pin, { if (pin.length < 6) pin += it }, { pin = pin.dropLast(1) }, { page = Page.CALCULATOR }, { if (pin.length in 4..6) page = Page.HOME })
+                    Page.CALCULATOR -> CalculatorPage(expression, output, history.firstOrNull(), ::key, ::openPrivateAccess)
+                    Page.PIN -> PinPage(
+                        pin = pin,
+                        stage = pinStage,
+                        message = pinMessage,
+                        add = { if (pin.length < 6) pin += it },
+                        delete = { pin = pin.dropLast(1) },
+                        back = {
+                            pin = ""
+                            firstPin = ""
+                            pinMessage = ""
+                            page = Page.CALCULATOR
+                        },
+                        submit = ::submitPin
+                    )
                     else -> VaultPage(target, { page = it }, { page = if (target == Page.HOME) Page.CALCULATOR else Page.HOME })
                 }
             }
         }
     }
 }
+
+private enum class PinStage { CREATE, CONFIRM, UNLOCK }
 
 @Composable
 private fun CalculatorPage(expression: String, output: String, last: String?, onKey: (String) -> Unit, onVault: () -> Unit) {
@@ -188,32 +276,74 @@ private fun CalculatorPage(expression: String, output: String, last: String?, on
 }
 
 @Composable
-private fun PinPage(pin: String, add: (String) -> Unit, delete: () -> Unit, back: () -> Unit, unlock: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(Void).padding(26.dp).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun PinPage(
+    pin: String,
+    stage: PinStage,
+    message: String,
+    add: (String) -> Unit,
+    delete: () -> Unit,
+    back: () -> Unit,
+    submit: () -> Unit
+) {
+    val title = when (stage) {
+        PinStage.CREATE -> "Create your private PIN"
+        PinStage.CONFIRM -> "Confirm your private PIN"
+        PinStage.UNLOCK -> "Enter your private PIN"
+    }
+    val subtitle = when (stage) {
+        PinStage.CREATE -> "Apna 4–6 digit PIN banayein."
+        PinStage.CONFIRM -> "PIN ko confirm karne ke liye dobara enter karein."
+        PinStage.UNLOCK -> "Private dashboard kholne ke liye PIN enter karein."
+    }
+    Column(
+        Modifier.fillMaxSize().background(Void).padding(26.dp).verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
         Spacer(Modifier.height(20.dp))
-        Box(Modifier.size(74.dp).clip(RoundedCornerShape(24.dp)).background(Card).border(1.dp, Gold.copy(.4f), RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(74.dp).clip(RoundedCornerShape(24.dp)).background(Card)
+                .border(1.dp, Gold.copy(.4f), RoundedCornerShape(24.dp)),
+            contentAlignment = Alignment.Center
+        ) {
             Icon(Icons.Rounded.Lock, null, tint = Gold, modifier = Modifier.size(32.dp))
         }
         Spacer(Modifier.height(22.dp))
-        Text("PRIVATE ACCESS", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-        Text("Enter your private PIN", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-        Text("A private space for your personal files.", color = Muted, fontSize = 12.sp)
+        Text(
+            if (stage == PinStage.UNLOCK) "PRIVATE ACCESS" else "PIN SECURITY SETUP",
+            color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp
+        )
+        Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        Text(subtitle, color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center)
         Spacer(Modifier.height(28.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(13.dp)) { repeat(6) { i -> Box(Modifier.size(12.dp).clip(CircleShape).background(if (i < pin.length) Gold else Raised)) } }
-        Spacer(Modifier.height(26.dp))
-        listOf(listOf("1","2","3"), listOf("4","5","6"), listOf("7","8","9"), listOf("⌫","0","✓")).forEach { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+            repeat(6) { i ->
+                Box(Modifier.size(12.dp).clip(CircleShape).background(if (i < pin.length) Gold else Raised))
+            }
+        }
+        if (message.isNotBlank()) {
+            Spacer(Modifier.height(14.dp))
+            Text(message, color = Cyan, fontSize = 11.sp, textAlign = TextAlign.Center)
+        }
+        Spacer(Modifier.height(22.dp))
+        listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("⌫", "0", "✓")).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(13.dp), modifier = Modifier.padding(bottom = 11.dp)) {
                 row.forEach { digit ->
-                    Box(Modifier.size(78.dp).clip(RoundedCornerShape(20.dp)).background(Card).border(1.dp, Hairline, RoundedCornerShape(20.dp)).clickable {
-                        when (digit) { "⌫" -> delete(); "✓" -> unlock(); else -> add(digit) }
-                    }, contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.size(78.dp).clip(RoundedCornerShape(20.dp)).background(Card)
+                            .border(1.dp, Hairline, RoundedCornerShape(20.dp))
+                            .clickable { when (digit) { "⌫" -> delete(); "✓" -> submit(); else -> add(digit) } },
+                        contentAlignment = Alignment.Center
+                    ) {
                         Text(digit, color = if (digit == "✓") Gold else Color.White, fontSize = 22.sp)
                     }
                 }
             }
         }
         TextButton(onClick = back) { Text("Back to calculator", color = Cyan) }
-        Text("PHASE 1 VISUAL FLOW • AUTHENTICATION IS NOT YET ENABLED", color = Muted, fontSize = 9.sp, textAlign = TextAlign.Center)
+        Text(
+            "PIN HASH DEVICE PAR SAVE HOTA HAI • ORIGINAL PIN SAVE NAHI HOTA",
+            color = Muted, fontSize = 8.sp, textAlign = TextAlign.Center
+        )
     }
 }
 
