@@ -295,7 +295,7 @@ internal fun DocumentsVaultContent(onPickerStateChanged: (Boolean) -> Unit = {})
             }
         }
         Spacer(Modifier.height(12.dp))
-        Text("Documents are encrypted with AES-256-GCM. The key is protected by Android Keystore. Original files are not deleted; clearing app data or uninstalling removes these encrypted copies.",
+        Text("Documents are stored without individual file encryption in this app's private storage for faster access. Original files are not deleted; clearing app data or uninstalling removes these copies.",
             color = Color(0xFF9A9AA8), fontSize = 10.sp, lineHeight = 15.sp)
     }
 }
