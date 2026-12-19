@@ -58,7 +58,11 @@ internal class VideoVaultRepository(private val context: Context) {
         if (!vaultDirectory.exists()) return@withContext emptyList()
         if (!encryption.migrateDirectory(vaultDirectory, migratePlaintext = false)) return@withContext emptyList()
         vaultDirectory.listFiles()
-            ?.filter { it.isFile && it.length() > 0L }
+            ?.filter {
+                it.isFile && it.length() > 0L && !it.name.endsWith(".copying") &&
+                    !it.name.endsWith(".replace-backup") && !it.name.endsWith(".encrypting") &&
+                    !it.name.endsWith(".decrypting")
+            }
             ?.sortedByDescending { it.lastModified() }
             ?.map(::VaultVideo)
             ?: emptyList()
