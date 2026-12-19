@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-internal data class LaunchableApp(
+internal fun updateSelectedPackages(current: Set<String>, packageName: String, selected: Boolean): Set<String> =\n    current.toMutableSet().apply { if (selected) add(packageName) else remove(packageName) }\n\ninternal data class LaunchableApp(
     val label: String,
     val packageName: String
 )
