@@ -49,7 +49,7 @@ internal class DocumentsVaultRepository(private val context: Context) {
         if (!vaultDirectory.exists()) return@withContext emptyList()
         if (!encryption.migrateDirectory(vaultDirectory, migratePlaintext = false)) return@withContext emptyList()
         vaultDirectory.listFiles()
-            ?.filter { it.isFile && it.length() > 0L && encryption.isEncrypted(it) }
+            ?.filter { it.isFile && it.length() > 0L }
             ?.sortedByDescending { it.lastModified() }
             ?.map(::VaultDocument) ?: emptyList()
     }
@@ -79,12 +79,12 @@ internal class DocumentsVaultRepository(private val context: Context) {
     }
 
     suspend fun decryptDocument(document: VaultDocument): File? = withContext(Dispatchers.IO) {
-        if (document.file.parentFile != vaultDirectory || !encryption.isEncrypted(document.file)) null
+        if (document.file.parentFile != vaultDirectory || !document.file.isFile) null
         else encryption.decryptToCache(document.file)
     }
 
     suspend fun deleteDocument(document: VaultDocument): Boolean = withContext(Dispatchers.IO) {
-        document.file.parentFile == vaultDirectory && encryption.isEncrypted(document.file) && VaultRecycleBin(context).moveToTrash(if (document.file.extension.lowercase() in setOf("mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "wma")) "audios" else "documents", document.file)
+        document.file.parentFile == vaultDirectory && document.file.isFile && VaultRecycleBin(context).moveToTrash(if (document.file.extension.lowercase() in setOf("mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "wma")) "audios" else "documents", document.file)
     }
 }
 
