@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <cache-path name="vault_cache" path="." />
+    <files-path name="documents_vault" path="documents-vault/" />
+    <files-path name="audio_vault" path="audio-vault/" />
 </paths>
