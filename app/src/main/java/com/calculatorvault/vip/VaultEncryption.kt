@@ -275,6 +275,19 @@ internal class VaultEncryption(
     fun migrateDirectory(directory: File): Boolean {
         if (!directory.exists()) return true
         val files = directory.listFiles() ?: return false
+        // Recover interrupted legacy-video swaps before treating directory leftovers as user files.
+        for (backup in files.filter { it.name.endsWith(".legacy-backup") }) {
+            val original = File(directory, backup.name.removeSuffix(".legacy-backup"))
+            if (!original.exists()) {
+                if (!backup.renameTo(original)) return false
+            } else if (isEncrypted(original)) {
+                backup.delete()
+            }
+        }
+        for (partial in directory.listFiles() ?: return false) {
+            if (partial.name.endsWith(".chunk-migration") ||
+                partial.name.endsWith(".chunk-migration.encrypting")) partial.delete()
+        }
         // Recover or clean up leftovers from every possible migration interruption point.
         for (backup in files.filter { it.name.endsWith(".plaintext-backup") }) {
             val original = File(directory, backup.name.removeSuffix(".plaintext-backup"))
@@ -296,7 +309,9 @@ internal class VaultEncryption(
         }
         for (file in directory.listFiles() ?: return false) {
             if (!file.isFile || file.name.endsWith(".encrypting") || file.name.endsWith(".decrypting") ||
-                file.name.endsWith(".migration") || file.name.endsWith(".plaintext-backup")) continue
+                file.name.endsWith(".migration") || file.name.endsWith(".plaintext-backup") ||
+                file.name.endsWith(".legacy-backup") || file.name.endsWith(".chunk-migration") ||
+                file.name.endsWith(".chunk-migration.encrypting")) continue
             if (isEncrypted(file)) continue
             val encrypted = File(directory, file.name + ".migration")
             val success = FileInputStream(file).use { encrypt(it, encrypted) }
