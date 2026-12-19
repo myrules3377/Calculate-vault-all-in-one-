@@ -50,6 +50,20 @@ class PasswordBackupCipherTest {
     }
 
     @Test
+    fun failedFileRestorePreservesExistingDestination() {
+        val directory = java.nio.file.Files.createTempDirectory("backup-preserve-test").toFile()
+        val source = java.io.File(directory, "backup.cvb")
+        val destination = java.io.File(directory, "restored.zip").apply { writeText("keep-existing-data") }
+        val encrypted = ByteArrayOutputStream()
+        PasswordBackupCipher.encrypt(ByteArrayInputStream("backup-data".toByteArray()), encrypted, password)
+        val tampered = encrypted.toByteArray().also { it[it.lastIndex] = (it.last().toInt() xor 1).toByte() }
+        source.writeBytes(tampered)
+
+        assertFalse(PasswordBackupCipher.decryptFile(source, destination, password))
+        assertTrue(destination.readText() == "keep-existing-data")
+    }
+
+    @Test
     fun rejectsShortPasswords() {
         assertFalse(runCatching {
             PasswordBackupCipher.encrypt(ByteArrayInputStream(byteArrayOf(1)), ByteArrayOutputStream(), "short".toCharArray())
