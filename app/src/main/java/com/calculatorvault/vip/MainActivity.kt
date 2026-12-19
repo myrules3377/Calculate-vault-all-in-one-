@@ -29,6 +29,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,9 +79,13 @@ private fun VaultApp() {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val credentialStore = remember { PinCredentialStore(context) }
-    var page by remember { mutableStateOf(Page.CALCULATOR) }
-    var pickerInProgress by remember { mutableStateOf(false) }
-    val navigation = remember { VaultNavigationHistory() }
+    var page by rememberSaveable { mutableStateOf(Page.CALCULATOR) }
+    var pickerInProgress by rememberSaveable { mutableStateOf(false) }
+    val navigation = rememberSaveable(saver = listSaver<VaultNavigationHistory, String>(
+        save = { history -> history.snapshot().map { it.name } },
+        restore = { saved -> VaultNavigationHistory(saved.mapNotNull { runCatching { Page.valueOf(it) }.getOrNull() }) }
+    )) { VaultNavigationHistory() }
+    val hostActivity = remember(context) { findHostActivity(context) }
     var pin by remember { mutableStateOf("") }
     var firstPin by remember { mutableStateOf("") }
     var pinStage by remember { mutableStateOf(if (credentialStore.isConfigured()) PinStage.UNLOCK else PinStage.CREATE) }
@@ -116,7 +122,11 @@ private fun VaultApp() {
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME && pickerInProgress) pickerInProgress = false
-            if (event == Lifecycle.Event.ON_STOP && latestPage != Page.CALCULATOR && !pickerInProgress) {
+            // A configuration change (especially device rotation) must not be treated
+            // as leaving the private area. Keep the current vault route and its media
+            // viewer alive; auto-lock only when the Activity is actually backgrounded.
+            if (event == Lifecycle.Event.ON_STOP && hostActivity?.isChangingConfigurations != true &&
+                latestPage != Page.CALCULATOR && !pickerInProgress) {
                 VaultEncryption(context).clearPreviewCache()
                 if (VaultSettings(context).autoLockEnabled) resetToCalculator()
             }
@@ -806,4 +816,14 @@ private class CalculatorExpressionParser(private val source: String) {
         }
         return number
     }
+}
+
+
+private fun findHostActivity(context: android.content.Context): android.app.Activity? {
+    var current = context
+    while (current is android.content.ContextWrapper) {
+        if (current is android.app.Activity) return current
+        current = current.baseContext
+    }
+    return current as? android.app.Activity
 }
