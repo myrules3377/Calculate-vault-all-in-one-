@@ -58,7 +58,7 @@ internal class VideoVaultRepository(private val context: Context) {
         storedFiles.filter { it.isFile && encryption.isEncrypted(it) && !encryption.isChunked(it) }
             .forEach { legacy -> encryption.migrateLegacyVideoToChunked(legacy) }
         vaultDirectory.listFiles()
-            ?.filter { it.isFile && it.length() > 0L && encryption.isChunked(it) }
+            ?.filter { it.isFile && it.length() > 0L && encryption.isEncrypted(it) }
             ?.sortedByDescending { it.lastModified() }
             ?.map(::VaultVideo)
             ?: emptyList()
