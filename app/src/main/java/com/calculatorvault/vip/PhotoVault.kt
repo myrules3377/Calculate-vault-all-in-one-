@@ -291,7 +291,7 @@ internal fun PhotoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
                 } else if (loadingInitial) {
                     CircularProgressIndicator(color = Color(0xFFFFD700), modifier = Modifier.align(Alignment.Center))
                 } else if (imageFailed) {
-                    Text("Photo could not be decoded. The encrypted file may be damaged or use an unsupported format.",
+                    Text("Photo could not be decoded. The file may be damaged or use an unsupported format.",
                         color = Color.White, modifier = Modifier.align(Alignment.Center).padding(24.dp))
                 }
                 TextButton(onClick = { openedPhoto = null; openedPreview = null },
