@@ -78,6 +78,8 @@ private fun VaultApp() {
     val lifecycleOwner = LocalLifecycleOwner.current
     val credentialStore = remember { PinCredentialStore(context) }
     var page by remember { mutableStateOf(Page.CALCULATOR) }
+    var pickerInProgress by remember { mutableStateOf(false) }
+    val latestPickerInProgress by rememberUpdatedState(pickerInProgress)
     val navigation = remember { VaultNavigationHistory() }
     var pin by remember { mutableStateOf("") }
     var firstPin by remember { mutableStateOf("") }
@@ -110,7 +112,7 @@ private fun VaultApp() {
     val latestPage by rememberUpdatedState(page)
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP && latestPage != Page.CALCULATOR && VaultSettings(context).autoLockEnabled) {
+            if (event == Lifecycle.Event.ON_STOP && latestPage != Page.CALCULATOR && !latestPickerInProgress && VaultSettings(context).autoLockEnabled) {
                 resetToCalculator()
             }
         }
@@ -248,7 +250,7 @@ private fun VaultApp() {
                         back = ::goBack,
                         submit = ::submitPin
                     )
-                    else -> VaultPage(target, ::navigateTo, ::goBack)
+                    else -> VaultPage(target, ::navigateTo, ::goBack) { pickerInProgress = it }
                 }
             }
         }
@@ -376,7 +378,7 @@ private fun PinPage(
 }
 
 @Composable
-private fun VaultPage(page: Page, navigate: (Page) -> Unit, back: () -> Unit) {
+private fun VaultPage(page: Page, navigate: (Page) -> Unit, back: () -> Unit, setPickerInProgress: (Boolean) -> Unit) {
     val features = listOf(
         Feature("Photos", "Private image library", Icons.Rounded.PhotoLibrary, Page.PHOTOS),
         Feature("Videos", "Private video library", Icons.Rounded.VideoLibrary, Page.VIDEOS),
@@ -423,7 +425,7 @@ private fun VaultPage(page: Page, navigate: (Page) -> Unit, back: () -> Unit) {
             }
         } else {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-                when (page) { Page.PHOTOS -> PhotoVaultContent(); Page.VIDEOS -> VideoVaultContent(); Page.APPS -> AppsLockContent(); Page.FILES -> DocumentsVaultContent(); else -> DetailContent(page) }
+                when (page) { Page.PHOTOS -> PhotoVaultContent(setPickerInProgress); Page.VIDEOS -> VideoVaultContent(setPickerInProgress); Page.APPS -> AppsLockContent(); Page.FILES -> DocumentsVaultContent(setPickerInProgress); else -> DetailContent(page, setPickerInProgress) }
             }
         }
         VaultBottomNavigation(current = page, navigate = navigate)
@@ -479,7 +481,7 @@ private fun FeatureCard(feature: Feature, onClick: () -> Unit) {
 }
 
 @Composable
-private fun DetailContent(page: Page) {
+private fun DetailContent(page: Page, setPickerInProgress: (Boolean) -> Unit) {
     val context = LocalContext.current
     val settings = remember(context) { VaultSettings(context) }
     var autoLock by remember { mutableStateOf(settings.autoLockEnabled) }
@@ -496,6 +498,7 @@ private fun DetailContent(page: Page) {
         if (page == Page.RECOVERY) restoreFolders = backupManager.listRestoreFolders()
     }
     val exportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        setPickerInProgress(false)
         if (uri != null) scope.launch {
             backupBusy = true
             val secret = backupPassword.toCharArray()
@@ -509,6 +512,7 @@ private fun DetailContent(page: Page) {
         }
     }
     val restorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        setPickerInProgress(false)
         if (uri != null) {
             pendingRestoreUri = uri
             backupMessage = "Backup selected. Enter its password, then tap SAVE TO YOUR APP."
@@ -613,13 +617,13 @@ private fun DetailContent(page: Page) {
             )
             Spacer(Modifier.height(10.dp))
             Button(
-                onClick = { exportPicker.launch("calculator-vault-backup.cvb") },
+                onClick = { setPickerInProgress(true); exportPicker.launch("calculator-vault-backup.cvb") },
                 enabled = !backupBusy && backupPassword.length >= 10,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Void)
             ) { Text(if (backupBusy) "PLEASE WAIT..." else "CREATE ENCRYPTED BACKUP") }
             OutlinedButton(
-                onClick = { restorePicker.launch(arrayOf("application/octet-stream", "*/*")) },
+                onClick = { setPickerInProgress(true); restorePicker.launch(arrayOf("application/octet-stream", "*/*")) },
                 enabled = !backupBusy,
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (pendingRestoreUri == null) "SELECT BACKUP FILE" else "CHANGE BACKUP FILE", color = Cyan) }
