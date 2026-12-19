@@ -392,7 +392,7 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
                             player = activePlayer
                             keepScreenOn = true
                             resizeMode = when (aspectMode) {
-                                "FILL", "STRETCH" -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                                "FILL" -> AspectRatioFrameLayout.RESIZE_MODE_FILL
                                 "ZOOM" -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                                 else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
                             }
@@ -434,9 +434,8 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
                                 playbackReady = false
                                 selected = null
                                 (context as? Activity)?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                                forcedOrientation = false
                             }) { Text("CLOSE", color = Color(0xFFFFD700), fontWeight = FontWeight.Bold) }
-                            Text(video.file.name, color = Color.White, fontSize = 10.sp,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                             TextButton(onClick = {
                                 val activity = context as? Activity
                                 if (activity != null) {
@@ -454,7 +453,7 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
                     ) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically) {
-                            listOf("FIT", "FILL", "ZOOM", "16:9", "4:3", "STRETCH").forEach { mode ->
+                            listOf("FIT", "FILL", "ZOOM", "ORIGINAL", "16:9", "4:3").forEach { mode ->
                                 TextButton(onClick = { aspectMode = mode }) {
                                     Text(mode, color = if (aspectMode == mode) Color(0xFFFFD700) else Color.White,
                                         fontSize = 9.sp, fontWeight = if (aspectMode == mode) FontWeight.Bold else FontWeight.Normal)
