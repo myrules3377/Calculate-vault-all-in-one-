@@ -61,18 +61,19 @@ class VaultEncryptionTest {
     }
 
     @Test
-    fun migratesLegacyPlaintextFilesWithoutChangingTheirContents() {
-        val directory = Files.createTempDirectory("vault-migration-test").toFile()
-        val legacy = File(directory, "legacy-photo.jpg")
-        val original = "legacy private file".toByteArray()
-        legacy.writeBytes(original)
-        val restored = File(directory, "restored.bin")
+    fun newVaultItemsRemainPlainForFastAccess() {
+        val directory = Files.createTempDirectory("vault-plain-test").toFile()
+        val source = "private vault content".toByteArray()
+        val item = File(directory, "photo.jpg")
+        val restored = File(directory, "restored.jpg")
         val crypto = testCipher()
 
+        assertTrue(crypto.copyUnencrypted(ByteArrayInputStream(source), item))
+        assertFalse(crypto.isEncrypted(item))
+        assertTrue(crypto.decrypt(item, restored))
+        assertArrayEquals(source, restored.readBytes())
         assertTrue(crypto.migrateDirectory(directory))
-        assertTrue(crypto.isEncrypted(legacy))
-        assertTrue(crypto.decrypt(legacy, restored))
-        assertArrayEquals(original, restored.readBytes())
+        assertFalse(crypto.isEncrypted(item))
     }
 
     @Test
