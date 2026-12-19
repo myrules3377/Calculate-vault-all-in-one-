@@ -67,8 +67,8 @@ internal class PhotoVaultRepository(private val context: Context) {
     private val vaultDirectory = File(context.filesDir, "photo-vault")
     private val encryption = VaultEncryption(context)
     private val previewLocks = ConcurrentHashMap<String, Mutex>()
-    // Keep small decoded previews in memory so reopening/scrolling does not decrypt
-    // and decode the same encrypted photo repeatedly.
+    // Keep small decoded previews in memory so reopening/scrolling does not decode
+    // the same photo repeatedly.
     private val decodedPreviews = object : LruCache<String, Bitmap>(
         (Runtime.getRuntime().maxMemory() / 1024L / 8L).toInt().coerceIn(4 * 1024, 24 * 1024)
     ) {
