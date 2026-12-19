@@ -41,7 +41,7 @@ private val ViewerMuted = Color(0xFF9A9AA8)
 private val editableTextExtensions = setOf("txt", "md", "markdown", "csv", "tsv", "json", "xml", "html", "htm", "log", "rtf")
 
 @Composable
-internal fun VaultDocumentViewer(file: File, onClose: () -> Unit, onMessage: (String) -> Unit) {
+internal fun VaultDocumentViewer(file: File, onClose: () -> Unit, onSave: (File) -> Boolean, onMessage: (String) -> Unit) {
     val extension = file.extension.lowercase()
     var text by remember(file.absolutePath) { mutableStateOf("") }
     var loading by remember(file.absolutePath) { mutableStateOf(true) }
@@ -97,7 +97,7 @@ internal fun VaultDocumentViewer(file: File, onClose: () -> Unit, onMessage: (St
                     }
                     LaunchedEffect(saving) {
                         if (saving) {
-                            val ok = withContext(Dispatchers.IO) { runCatching { file.writeText(text, Charsets.UTF_8); true }.getOrDefault(false) }
+                            val ok = withContext(Dispatchers.IO) { runCatching { file.writeText(text, Charsets.UTF_8); onSave(file) }.getOrDefault(false) }
                             saving = false
                             if (ok) { changed = false; onMessage("Changes saved in the vault file.") } else error = "Could not save this file."
                         }
@@ -118,11 +118,11 @@ internal fun VaultDocumentViewer(file: File, onClose: () -> Unit, onMessage: (St
                         if (saving) {
                             val result = withContext(Dispatchers.IO) { runCatching { replaceDocxText(file, findText, replaceText) }.getOrDefault(0) }
                             saving = false
-                            if (result > 0) {
+                            if (result > 0 && onSave(file)) {
                                 docxPreview = withContext(Dispatchers.IO) { readDocxText(file) }
                                 findText = ""
                                 onMessage("$result matching text part(s) updated in the Word file.")
-                            } else error = "No matching text was found in an editable Word text run. The document was not changed."
+                            } else error = "No matching text was found, or the edited Word file could not be saved to the vault."
                         }
                     }
                 }
