@@ -63,9 +63,9 @@ internal fun buildHideOriginalsRequest(context: Context, sourceUris: List<Uri>):
             else DocumentsContract.getMediaUri(context, uri)
         }.getOrNull()
     }.distinct()
-    if (mediaUris.isEmpty()) return null to sourceUris.size
+    if (mediaUris.isEmpty() || mediaUris.size != sourceUris.distinct().size) return null to (sourceUris.size - mediaUris.size)
     return runCatching {
-        MediaStore.createDeleteRequest(context.contentResolver, mediaUris).intentSender to (sourceUris.size - mediaUris.size)
+        MediaStore.createDeleteRequest(context.contentResolver, mediaUris).intentSender to 0
     }.getOrElse { null to sourceUris.size }
 }
 
