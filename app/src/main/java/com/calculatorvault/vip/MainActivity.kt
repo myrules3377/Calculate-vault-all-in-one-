@@ -2,6 +2,7 @@ package com.calculatorvault.vip
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedContent
@@ -14,6 +15,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -44,8 +48,7 @@ private val Hairline = Color(0x22FFFFFF)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.BLACK
-        window.navigationBarColor = android.graphics.Color.BLACK
+        enableEdgeToEdge()
         setContent { VaultApp() }
     }
 }
@@ -123,7 +126,7 @@ private fun VaultApp() {
     }
 
     MaterialTheme(colorScheme = darkColorScheme(background = Void, surface = Card, primary = Gold, secondary = Cyan)) {
-        Surface(Modifier.fillMaxSize(), color = Void) {
+        Surface(Modifier.fillMaxSize().background(Void).windowInsetsPadding(WindowInsets.safeDrawing), color = Void) {
             AnimatedContent(page, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "page") { target ->
                 when (target) {
                     Page.CALCULATOR -> CalculatorPage(expression, output, history.firstOrNull(), ::key) { pin = ""; page = Page.PIN }
