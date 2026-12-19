@@ -253,7 +253,7 @@ internal fun RecycleBinContent() {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Delete selected files permanently?") },
-            text = { Text("This deletes only the encrypted copies inside this app. Original gallery or external-storage files are not deleted.") },
+            text = { Text("This deletes only the copies stored inside this app. Original gallery or external-storage files are not deleted.") },
             confirmButton = {
                 TextButton(onClick = {
                     scope.launch {
