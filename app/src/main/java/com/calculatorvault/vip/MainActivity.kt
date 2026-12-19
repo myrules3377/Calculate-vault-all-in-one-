@@ -5,6 +5,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -40,6 +42,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 
 private val Void = Color(0xFF000000)
 private val Card = Color(0xFF0D0D12)
@@ -480,6 +483,33 @@ private fun DetailContent(page: Page) {
     val settings = remember(context) { VaultSettings(context) }
     var autoLock by remember { mutableStateOf(settings.autoLockEnabled) }
     var backupReminder by remember { mutableStateOf(settings.backupReminderEnabled) }
+    var backupPassword by remember { mutableStateOf("") }
+    var backupBusy by remember { mutableStateOf(false) }
+    var backupMessage by remember { mutableStateOf("Backup your vault before changing or resetting your phone.") }
+    val backupManager = remember(context) { VaultBackupManager(context) }
+    val scope = rememberCoroutineScope()
+    val exportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri != null) scope.launch {
+            backupBusy = true
+            val result = backupManager.exportBackup(uri, backupPassword.toCharArray())
+            backupMessage = result.fold(
+                { "Encrypted backup created. $it vault item(s) included. Keep your password safe." },
+                { "Backup failed: ${it.message ?: "unknown error"}" }
+            )
+            backupBusy = false
+        }
+    }
+    val restorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            backupBusy = true
+            val result = backupManager.restoreBackup(uri, backupPassword.toCharArray())
+            backupMessage = result.fold(
+                { "Restore successful. $it item(s) added. Existing vault items were kept." },
+                { "Restore failed: ${it.message ?: "wrong password or damaged backup"}" }
+            )
+            backupBusy = false
+        }
+    }
     val heading = when (page) {
         Page.SECURITY -> "Protection overview"
         Page.RECOVERY -> "Plan a safe recovery path"
@@ -543,8 +573,34 @@ private fun DetailContent(page: Page) {
             )
             Spacer(Modifier.height(12.dp))
             Text("ENCRYPTED BACKUP & RESTORE", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Text("Portable backup must decrypt items on this device, protect the archive with a password, then re-encrypt restored files with the destination phone's Keystore key. Backup and restore controls are being implemented next; no backup is created by this information screen.",
-                color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = backupPassword,
+                onValueChange = { backupPassword = it },
+                label = { Text("Backup password (10+ characters)") },
+                singleLine = true,
+                enabled = !backupBusy,
+                modifier = Modifier.fillMaxWidth(),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Gold, unfocusedBorderColor = Hairline,
+                    focusedLabelColor = Gold, cursorColor = Gold
+                )
+            )
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = { exportPicker.launch("calculator-vault-backup.cvb") },
+                enabled = !backupBusy && backupPassword.length >= 10,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Void)
+            ) { Text(if (backupBusy) "PLEASE WAIT..." else "CREATE ENCRYPTED BACKUP") }
+            OutlinedButton(
+                onClick = { restorePicker.launch(arrayOf("application/octet-stream", "*/*")) },
+                enabled = !backupBusy && backupPassword.length >= 10,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("RESTORE FROM BACKUP", color = Cyan) }
+            Text(backupMessage, color = Cyan, fontSize = 11.sp, lineHeight = 17.sp)
+            Text("The archive is password-encrypted. Restore adds files to this vault and keeps existing files. Your PIN is not included; the destination device uses its own Android Keystore key.",
+                color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
         }
         Page.SETTINGS -> {
             SettingToggleCard(
