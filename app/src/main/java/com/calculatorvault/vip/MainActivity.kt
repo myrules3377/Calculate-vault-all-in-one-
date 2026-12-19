@@ -393,18 +393,22 @@ private fun VaultPage(page: Page, navigate: (Page) -> Unit, back: () -> Unit) {
         Feature("Recovery", "Recovery preferences", Icons.Rounded.Restore, Page.RECOVERY),
         Feature("Settings", "Personalize your vault", Icons.Rounded.Settings, Page.SETTINGS)
     )
-    Column(Modifier.fillMaxSize().background(Void).padding(21.dp)) {
+    Column(Modifier.fillMaxSize().background(Void).padding(horizontal = 18.dp, vertical = 12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = back) { Icon(Icons.Rounded.ArrowBack, "Back", tint = Gold) }
+            IconButton(onClick = back) { Icon(Icons.Rounded.ArrowBack, "Go back", tint = Gold) }
             Column(Modifier.weight(1f)) {
                 Text(if (page == Page.HOME) "YOUR PRIVATE SPACE" else "CALCULATOR VAULT VIP", color = Muted, fontSize = 9.sp, letterSpacing = 1.5.sp)
-                Text(page.heading, color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Text(page.heading, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             }
-            Icon(Icons.Rounded.VerifiedUser, null, tint = Cyan, modifier = Modifier.size(25.dp))
+            Icon(Icons.Rounded.VerifiedUser, "Private area", tint = Cyan, modifier = Modifier.size(24.dp))
         }
-        Spacer(Modifier.height(18.dp))
         if (page == Page.HOME) {
-            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(25.dp)).background(Brush.linearGradient(listOf(Color(0xFF30250A), Card, Color(0xFF06262B)))).border(1.dp, Gold.copy(.25f), RoundedCornerShape(25.dp)).padding(20.dp)) {
+            Spacer(Modifier.height(12.dp))
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(25.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF30250A), Card, Color(0xFF06262B))))
+                    .border(1.dp, Gold.copy(.25f), RoundedCornerShape(25.dp)).padding(20.dp)
+            ) {
                 Column {
                     Text("WELCOME TO YOUR VAULT", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
                     Spacer(Modifier.height(8.dp))
@@ -412,13 +416,58 @@ private fun VaultPage(page: Page, navigate: (Page) -> Unit, back: () -> Unit) {
                     Text("A considered home for the things you keep personal.", color = Muted, fontSize = 11.sp)
                 }
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(18.dp))
             Text("EXPLORE YOUR VAULT", color = Muted, fontSize = 10.sp, letterSpacing = 1.5.sp)
-            Spacer(Modifier.height(11.dp))
-            LazyVerticalGrid(columns = GridCells.Fixed(2), verticalArrangement = Arrangement.spacedBy(11.dp), horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+            Spacer(Modifier.height(10.dp))
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 145.dp),
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(11.dp),
+                horizontalArrangement = Arrangement.spacedBy(11.dp),
+                contentPadding = PaddingValues(bottom = 12.dp)
+            ) {
                 items(features) { feature -> FeatureCard(feature) { navigate(feature.page) } }
             }
-        } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { DetailContent(page) }
+        } else {
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                DetailContent(page)
+            }
+        }
+        VaultBottomNavigation(current = page, navigate = navigate)
+    }
+}
+
+@Composable
+private fun VaultBottomNavigation(current: Page, navigate: (Page) -> Unit) {
+    val destinations = listOf(
+        Triple(Page.HOME, "Home", Icons.Rounded.Home),
+        Triple(Page.SECURITY, "Security", Icons.Rounded.Security),
+        Triple(Page.SETTINGS, "Settings", Icons.Rounded.Settings)
+    )
+    Row(
+        Modifier.fillMaxWidth().padding(top = 9.dp)
+            .clip(RoundedCornerShape(20.dp)).background(Card)
+            .border(1.dp, Hairline, RoundedCornerShape(20.dp)).padding(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        destinations.forEach { (destination, label, icon) ->
+            val selected = when (current) {
+                Page.HOME -> destination == Page.HOME
+                Page.SECURITY -> destination == Page.SECURITY
+                Page.SETTINGS -> destination == Page.SETTINGS
+                else -> false
+            }
+            Column(
+                Modifier.weight(1f).clip(RoundedCornerShape(15.dp))
+                    .background(if (selected) Color(0xFF29220B) else Color.Transparent)
+                    .clickable { navigate(destination) }.padding(vertical = 9.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(icon, contentDescription = label, tint = if (selected) Gold else Muted, modifier = Modifier.size(19.dp))
+                Spacer(Modifier.height(3.dp))
+                Text(label, color = if (selected) Gold else Muted, fontSize = 9.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+            }
+        }
     }
 }
 
