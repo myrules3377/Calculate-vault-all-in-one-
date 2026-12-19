@@ -230,6 +230,47 @@ internal class VaultEncryption(
         }
     }
 
+
+    /** Converts legacy whole-file CVG1 video encryption directly into authenticated chunks. */
+    fun migrateLegacyVideoToChunked(file: File): Boolean {
+        if (isChunked(file)) return true
+        if (!isEncrypted(file)) return false
+        val temp = File(file.parentFile, file.name + ".chunk-migration")
+        val backup = File(file.parentFile, file.name + ".legacy-backup")
+        temp.delete()
+        return try {
+            val converted = FileInputStream(file).use { raw ->
+                val magic = ByteArray(MAGIC.size)
+                require(readFully(raw, magic) && magic.contentEquals(MAGIC)) { "Not a legacy encrypted video" }
+                val iv = ByteArray(IV_LENGTH)
+                require(readFully(raw, iv)) { "Invalid legacy video header" }
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, iv))
+                CipherInputStream(raw, cipher).use { decrypted -> encryptChunked(decrypted, temp) }
+            }
+            if (!converted || !isChunked(temp)) {
+                temp.delete()
+                return false
+            }
+            backup.delete()
+            if (!file.renameTo(backup)) {
+                temp.delete()
+                return false
+            }
+            if (!temp.renameTo(file)) {
+                backup.renameTo(file)
+                temp.delete()
+                return false
+            }
+            backup.delete()
+            true
+        } catch (_: Exception) {
+            temp.delete()
+            if (!file.exists() && backup.exists()) backup.renameTo(file)
+            false
+        }
+    }
+
     /** Encrypts legacy plaintext files in-place; keeps the original if conversion fails. */
     fun migrateDirectory(directory: File): Boolean {
         if (!directory.exists()) return true
