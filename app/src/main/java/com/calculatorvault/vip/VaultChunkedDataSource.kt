@@ -63,7 +63,7 @@ internal class VaultChunkedDataSource(
             }
             val chunk = cachedChunk ?: throw IOException("Video chunk unavailable")
             val inChunk = (position % metadata.chunkSize).toInt()
-            val count = minOf(length, chunk.size - inChunk, bytesRemaining.toInt())
+            val count = minOf(length, chunk.size - inChunk, bytesRemaining.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
             if (count <= 0) return C.RESULT_END_OF_INPUT
             System.arraycopy(chunk, inChunk, buffer, offset, count)
             position += count
