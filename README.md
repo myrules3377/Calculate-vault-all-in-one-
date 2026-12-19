@@ -12,4 +12,7 @@ Kotlin, Jetpack Compose, Material 3 and AndroidX Activity Compose. minSdk 26; ta
 
 ## Build
 Run `./gradlew :app:assembleDebug` in an environment with Gradle installed, or open in Android Studio.
-\n\n## Verification\nThe Android CI workflow runs calculator unit tests and assembles a debug APK on each push to `main`. A successful workflow is required before Phase 1 can be marked complete.\n
+
+
+## Verification
+The Android CI workflow runs calculator unit tests and assembles a debug APK on each push to `main`. A successful workflow is required before Phase 1 can be marked complete.
