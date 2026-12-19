@@ -263,8 +263,9 @@ internal fun VideoVaultContent() {
             },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
         ) {
-            DisposableEffect(Unit) {
-                val decor = androidx.compose.ui.platform.LocalView.current.rootView
+            val dialogRootView = androidx.compose.ui.platform.LocalView.current.rootView
+            DisposableEffect(dialogRootView) {
+                val decor = dialogRootView
                 val oldFlags = decor.systemUiVisibility
                 decor.systemUiVisibility = (View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
                     or View.SYSTEM_UI_FLAG_FULLSCREEN
