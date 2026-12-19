@@ -74,6 +74,7 @@ private fun VaultApp() {
     val lifecycleOwner = LocalLifecycleOwner.current
     val credentialStore = remember { PinCredentialStore(context) }
     var page by remember { mutableStateOf(Page.CALCULATOR) }
+    val backStack = remember { mutableStateListOf(Page.CALCULATOR) }
     var pin by remember { mutableStateOf("") }
     var firstPin by remember { mutableStateOf("") }
     var pinStage by remember { mutableStateOf(if (credentialStore.isConfigured()) PinStage.UNLOCK else PinStage.CREATE) }
@@ -82,29 +83,49 @@ private fun VaultApp() {
     var output by remember { mutableStateOf("0") }
     val history = remember { mutableStateListOf<String>() }
 
+    fun resetToCalculator() {
+        backStack.clear()
+        backStack.add(Page.CALCULATOR)
+        page = Page.CALCULATOR
+        pin = ""
+        firstPin = ""
+        pinMessage = ""
+    }
+
+    fun navigateTo(destination: Page) {
+        if (destination == Page.CALCULATOR || destination == Page.PIN) return
+        if (destination == Page.HOME) {
+            backStack.clear()
+            backStack.add(Page.CALCULATOR)
+            backStack.add(Page.HOME)
+        } else if (backStack.lastOrNull() != destination) {
+            backStack.add(destination)
+        }
+        page = destination
+    }
+
+    fun goBack() {
+        if (page == Page.PIN) {
+            resetToCalculator()
+        } else if (backStack.size > 1) {
+            backStack.removeAt(backStack.lastIndex)
+            page = backStack.last()
+        } else {
+            resetToCalculator()
+        }
+    }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP && page != Page.CALCULATOR) {
-                page = Page.CALCULATOR
-                pin = ""
-                firstPin = ""
-                pinMessage = ""
+                resetToCalculator()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    BackHandler(enabled = page != Page.CALCULATOR) {
-        if (page == Page.PIN) {
-            pin = ""
-            firstPin = ""
-            pinMessage = ""
-            page = Page.CALCULATOR
-        } else {
-            page = if (page == Page.HOME) Page.CALCULATOR else Page.HOME
-        }
-    }
+    BackHandler(enabled = page != Page.CALCULATOR) { goBack() }
 
     fun openPrivateAccess() {
         pin = ""
@@ -136,7 +157,7 @@ private fun VaultApp() {
                     pin = ""
                     firstPin = ""
                     pinMessage = ""
-                    page = Page.HOME
+                    navigateTo(Page.HOME)
                 } else {
                     pin = ""
                     pinMessage = "PIN save nahi ho saka. Dobara koshish karein."
@@ -147,7 +168,7 @@ private fun VaultApp() {
                     PinCheckResult.Success -> {
                         pin = ""
                         pinMessage = ""
-                        page = Page.HOME
+                        navigateTo(Page.HOME)
                     }
                     PinCheckResult.Invalid -> {
                         pin = ""
@@ -231,15 +252,10 @@ private fun VaultApp() {
                         message = pinMessage,
                         add = { if (pin.length < 6) pin += it },
                         delete = { pin = pin.dropLast(1) },
-                        back = {
-                            pin = ""
-                            firstPin = ""
-                            pinMessage = ""
-                            page = Page.CALCULATOR
-                        },
+                        back = ::goBack,
                         submit = ::submitPin
                     )
-                    else -> VaultPage(target, { page = it }, { page = if (target == Page.HOME) Page.CALCULATOR else Page.HOME })
+                    else -> VaultPage(target, ::navigateTo, ::goBack)
                 }
             }
         }
