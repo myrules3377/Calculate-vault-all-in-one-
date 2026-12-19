@@ -102,8 +102,7 @@ internal class PhotoVaultRepository(private val context: Context) {
     suspend fun loadPreview(photo: VaultPhoto, fullSize: Boolean = false): Bitmap? = withContext(Dispatchers.IO) {
         previewSlots.withPermit {
             val clearFile = encryption.decryptToCache(photo.file) ?: return@withPermit null
-            try {
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeFile(clearFile.absolutePath, bounds)
                 val maxDimension = if (fullSize) 2560 else 640
                 val options = BitmapFactory.Options().apply {
@@ -111,8 +110,7 @@ internal class PhotoVaultRepository(private val context: Context) {
                     inPreferredConfig = if (fullSize) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
                     inScaled = false
                 }
-                BitmapFactory.decodeFile(clearFile.absolutePath, options)
-            }
+            BitmapFactory.decodeFile(clearFile.absolutePath, options)
         }
     }
 
