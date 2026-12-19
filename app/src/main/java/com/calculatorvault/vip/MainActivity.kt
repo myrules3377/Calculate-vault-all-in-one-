@@ -2,6 +2,7 @@ package com.calculatorvault.vip
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -65,6 +66,13 @@ private fun VaultApp() {
     var output by remember { mutableStateOf("0") }
     val history = remember { mutableStateListOf<String>() }
 
+    BackHandler(enabled = page != Page.CALCULATOR) {
+        page = when (page) {
+            Page.PIN, Page.HOME -> Page.CALCULATOR
+            else -> Page.HOME
+        }
+    }
+
     fun key(value: String) {
         val operators = listOf("+", "−", "×", "÷")
         when (value) {
@@ -89,6 +97,7 @@ private fun VaultApp() {
                 expression = when {
                     token.startsWith("-") -> expression.removeRange(start, start + 1)
                     token.isNotEmpty() && token != "0" -> expression.substring(0, start) + "-" + token
+                    token.isEmpty() || token == "0" -> expression.substring(0, start) + "-" + token
                     else -> expression
                 }
                 output = expression
@@ -118,7 +127,7 @@ private fun VaultApp() {
             AnimatedContent(page, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "page") { target ->
                 when (target) {
                     Page.CALCULATOR -> CalculatorPage(expression, output, history.firstOrNull(), ::key) { pin = ""; page = Page.PIN }
-                    Page.PIN -> PinPage(pin, { if (pin.length < 8) pin += it }, { pin = pin.dropLast(1) }, { page = Page.CALCULATOR }, { if (pin.length >= 4) page = Page.HOME })
+                    Page.PIN -> PinPage(pin, { if (pin.length < 6) pin += it }, { pin = pin.dropLast(1) }, { page = Page.CALCULATOR }, { if (pin.length in 4..6) page = Page.HOME })
                     else -> VaultPage(target, { page = it }, { page = if (target == Page.HOME) Page.CALCULATOR else Page.HOME })
                 }
             }
