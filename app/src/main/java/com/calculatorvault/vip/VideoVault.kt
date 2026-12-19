@@ -1,0 +1,243 @@
+package com.calculatorvault.vip
+
+import android.content.Context
+import android.net.Uri
+import android.widget.MediaController
+import android.widget.VideoView
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.UUID
+
+internal data class VaultVideo(val file: File)
+
+internal fun isSupportedVideoMimeType(mimeType: String?): Boolean =
+    mimeType?.startsWith("video/", ignoreCase = true) == true
+
+internal class VideoVaultRepository(private val context: Context) {
+    private val vaultDirectory = File(context.filesDir, "video-vault")
+
+    suspend fun listVideos(): List<VaultVideo> = withContext(Dispatchers.IO) {
+        vaultDirectory.listFiles()
+            ?.filter { it.isFile && it.length() > 0L }
+            ?.sortedByDescending { it.lastModified() }
+            ?.map(::VaultVideo)
+            ?: emptyList()
+    }
+
+    suspend fun importVideos(uris: List<Uri>): Int = withContext(Dispatchers.IO) {
+        if (!vaultDirectory.exists() && !vaultDirectory.mkdirs()) return@withContext 0
+        var imported = 0
+        uris.forEach { uri ->
+            val mime = context.contentResolver.getType(uri)
+            if (!isSupportedVideoMimeType(mime)) return@forEach
+            val extension = android.webkit.MimeTypeMap.getSingleton()
+                .getExtensionFromMimeType(mime)?.lowercase()
+                ?.takeIf { it.matches(Regex("[a-z0-9]{2,5}")) } ?: "video"
+            val destination = File(vaultDirectory, "${UUID.randomUUID()}.$extension")
+            try {
+                val input = context.contentResolver.openInputStream(uri) ?: return@forEach
+                input.use { source -> destination.outputStream().use { target -> source.copyTo(target) } }
+                if (destination.length() > 0L) imported++ else destination.delete()
+            } catch (_: Exception) {
+                destination.delete()
+            }
+        }
+        imported
+    }
+
+    suspend fun deleteVideo(video: VaultVideo): Boolean = withContext(Dispatchers.IO) {
+        video.file.parentFile == vaultDirectory && video.file.delete()
+    }
+}
+
+@Composable
+internal fun VideoVaultContent() {
+    val context = LocalContext.current
+    val repository = remember(context) { VideoVaultRepository(context) }
+    val scope = rememberCoroutineScope()
+    var videos by remember { mutableStateOf(emptyList<VaultVideo>()) }
+    var selected by remember { mutableStateOf<VaultVideo?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("Videos are copied into this app's private files area.") }
+    var activeVideoView by remember { mutableStateOf<VideoView?>(null) }
+
+    fun refresh() {
+        scope.launch {
+            videos = repository.listVideos()
+            if (selected != null && videos.none { it.file == selected?.file }) selected = null
+        }
+    }
+
+    val picker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(30)
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            scope.launch {
+                busy = true
+                val count = repository.importVideos(uris)
+                videos = repository.listVideos()
+                message = if (count > 0) "$count video(s) imported into this vault."
+                    else "No supported videos were imported. Please try video files."
+                busy = false
+            }
+        }
+    }
+
+    LaunchedEffect(repository) { refresh() }
+    DisposableEffect(selected?.file?.absolutePath) {
+        onDispose {
+            activeVideoView?.stopPlayback()
+            activeVideoView = null
+        }
+    }
+
+    Column(Modifier.fillMaxWidth()) {
+        Text("PRIVATE VIDEO LIBRARY", color = Color(0xFFFFD700), fontSize = 10.sp,
+            fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+        Spacer(Modifier.height(7.dp))
+        Text("Your videos, in one private place.", color = Color.White, fontSize = 21.sp,
+            fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        Text("Choose videos with Android's system photo picker. No broad media permission is requested.",
+            color = Color(0xFF9A9AA8), fontSize = 12.sp, lineHeight = 18.sp)
+        Spacer(Modifier.height(16.dp))
+        Button(
+            onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
+            enabled = !busy,
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFD700), contentColor = Color.Black),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth().height(52.dp)
+        ) {
+            Icon(Icons.Rounded.VideoLibrary, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(if (busy) "IMPORTING..." else "IMPORT VIDEOS", fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(message, color = Color(0xFF00E5FF), fontSize = 11.sp, lineHeight = 16.sp)
+        Spacer(Modifier.height(15.dp))
+
+        selected?.let { video ->
+            Text("NOW PLAYING", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(8.dp))
+            AndroidView(
+                factory = { viewContext ->
+                    VideoView(viewContext).also { player ->
+                        activeVideoView = player
+                        val controller = MediaController(viewContext)
+                        controller.setAnchorView(player)
+                        player.setMediaController(controller)
+                        player.setVideoPath(video.file.absolutePath)
+                        player.setOnPreparedListener { it.start() }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().height(210.dp)
+                    .clip(RoundedCornerShape(18.dp)).background(Color.Black)
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(video.file.name, color = Color(0xFF9A9AA8), fontSize = 10.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            TextButton(onClick = {
+                activeVideoView?.stopPlayback()
+                activeVideoView = null
+                selected = null
+            }) { Text("CLOSE PLAYER", color = Color(0xFF00E5FF)) }
+            Spacer(Modifier.height(8.dp))
+        }
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("YOUR VIDEOS", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text("${videos.size} ITEMS", color = Color(0xFF9A9AA8), fontSize = 10.sp)
+        }
+        Spacer(Modifier.height(10.dp))
+        if (videos.isEmpty()) {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                    .background(Color(0xFF0D0D12))
+                    .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(22.dp)).padding(28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(Icons.Rounded.VideoLibrary, contentDescription = null,
+                    tint = Color(0xFFFFD700), modifier = Modifier.size(42.dp))
+                Spacer(Modifier.height(10.dp))
+                Text("Your video vault is empty", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("Tap Import Videos to add clips from your device.",
+                    color = Color(0xFF9A9AA8), fontSize = 11.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+        } else {
+            videos.forEach { video ->
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 9.dp)
+                        .clip(RoundedCornerShape(17.dp)).background(Color(0xFF0D0D12))
+                        .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(17.dp))
+                        .clickable { selected = video }.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(13.dp))
+                        .background(Color(0xFF29220B)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = "Play video",
+                            tint = Color(0xFFFFD700), modifier = Modifier.size(26.dp))
+                    }
+                    Spacer(Modifier.width(11.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(video.file.name, color = Color.White, fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis)
+                        Text(formatVideoSize(video.file.length()), color = Color(0xFF9A9AA8), fontSize = 9.sp)
+                    }
+                    IconButton(onClick = {
+                        scope.launch {
+                            if (selected?.file == video.file) {
+                                activeVideoView?.stopPlayback()
+                                activeVideoView = null
+                                selected = null
+                            }
+                            if (repository.deleteVideo(video)) {
+                                videos = repository.listVideos()
+                                message = "Video removed from this vault."
+                            } else message = "Could not remove this video."
+                        }
+                    }) {
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove video",
+                            tint = Color(0xFFFFD700))
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text("Privacy note: videos are copied into app-private storage, but are not encrypted yet. Encryption is planned for Phase 8. Original gallery videos are not deleted. Uninstalling the app or clearing app data can remove these copies.",
+            color = Color(0xFF9A9AA8), fontSize = 10.sp, lineHeight = 15.sp)
+    }
+}
+
+private fun formatVideoSize(bytes: Long): String {
+    val mb = bytes / (1024.0 * 1024.0)
+    return if (mb >= 1024.0) String.format("%.2f GB", mb / 1024.0)
+    else String.format("%.1f MB", mb)
+}
