@@ -254,7 +254,7 @@ internal fun VideoVaultContent() {
             }
         }
         Spacer(Modifier.height(12.dp))
-        Text("Privacy note: videos are copied into app-private storage, but are not encrypted yet. Encryption is planned for Phase 8. Original gallery videos are not deleted. Uninstalling the app or clearing app data can remove these copies.",
+        Text("Videos are encrypted with AES-256-GCM. A temporary app-private playback copy is removed when the player closes. Original gallery videos are not deleted.",
             color = Color(0xFF9A9AA8), fontSize = 10.sp, lineHeight = 15.sp)
     }
 }
