@@ -9,6 +9,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.window.Dialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -80,10 +82,10 @@ internal class PhotoVaultRepository(private val context: Context) {
         photo.file.parentFile == vaultDirectory && encryption.isEncrypted(photo.file) && photo.file.delete()
     }
 
-    suspend fun loadPreview(photo: VaultPhoto): Bitmap? = withContext(Dispatchers.IO) {
+    suspend fun loadPreview(photo: VaultPhoto, fullSize: Boolean = false): Bitmap? = withContext(Dispatchers.IO) {
         val clearFile = encryption.decryptToCache(photo.file) ?: return@withContext null
         try {
-            val options = BitmapFactory.Options().apply { inSampleSize = 4 }
+            val options = BitmapFactory.Options().apply { inSampleSize = if (fullSize) 1 else 4 }
             BitmapFactory.decodeFile(clearFile.absolutePath, options)
         } finally {
             clearFile.delete()
@@ -99,6 +101,7 @@ internal fun PhotoVaultContent() {
     val scope = rememberCoroutineScope()
     var photos by remember { mutableStateOf(emptyList<VaultPhoto>()) }
     var busy by remember { mutableStateOf(false) }
+    var openedPhoto by remember { mutableStateOf<VaultPhoto?>(null) }
     var message by remember { mutableStateOf("Photos are stored in this app's private files area.") }
 
     fun refresh() {
@@ -168,7 +171,7 @@ internal fun PhotoVaultContent() {
             photos.chunked(2).forEach { rowPhotos ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     rowPhotos.forEach { photo ->
-                        PhotoVaultTile(photo, context, onDelete = {
+                        PhotoVaultTile(photo, context, onOpen = { openedPhoto = photo }, onDelete = {
                             scope.launch {
                                 if (repository.deletePhoto(photo)) {
                                     photos = repository.listPhotos()
@@ -186,10 +189,32 @@ internal fun PhotoVaultContent() {
         Text("Photos are encrypted with AES-256-GCM. The key is protected by Android Keystore. Uninstalling the app can delete these copies.",
             color = Color(0xFF9A9AA8), fontSize = 10.sp, lineHeight = 15.sp)
     }
+    openedPhoto?.let { photo ->
+        val fullBitmap by produceState<Bitmap?>(initialValue = null, key1 = photo.file.absolutePath) {
+            value = try { repository.loadPreview(photo, fullSize = true) } catch (_: Exception) { null }
+        }
+        Dialog(onDismissRequest = { openedPhoto = null }) {
+            Box(
+                Modifier.fillMaxSize().background(Color.Black),
+                contentAlignment = Alignment.Center
+            ) {
+                if (fullBitmap != null) {
+                    Image(fullBitmap!!.asImageBitmap(), contentDescription = "Opened private photo",
+                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                } else {
+                    CircularProgressIndicator(color = Color(0xFFFFD700))
+                }
+                TextButton(
+                    onClick = { openedPhoto = null },
+                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
+                ) { Text("CLOSE", color = Color(0xFFFFD700), fontWeight = FontWeight.Bold) }
+            }
+        }
+    }
 }
 
 @Composable
-private fun PhotoVaultTile(photo: VaultPhoto, context: Context, onDelete: () -> Unit, modifier: Modifier = Modifier) {
+private fun PhotoVaultTile(photo: VaultPhoto, context: Context, onOpen: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier) {
     val bitmap by produceState<Bitmap?>(initialValue = null, key1 = photo.file.absolutePath) {
         value = try { PhotoVaultRepository(context).loadPreview(photo) } catch (_: Exception) { null }
     }
@@ -197,7 +222,7 @@ private fun PhotoVaultTile(photo: VaultPhoto, context: Context, onDelete: () -> 
         modifier.clip(RoundedCornerShape(17.dp)).background(Color(0xFF0D0D12))
             .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(17.dp))
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Color(0xFF171720)),
+        Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Color(0xFF171720)).clickable(onClick = onOpen),
             contentAlignment = Alignment.Center) {
             if (bitmap != null) {
                 Image(bitmap!!.asImageBitmap(), contentDescription = "Private photo",
