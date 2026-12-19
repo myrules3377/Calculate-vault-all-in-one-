@@ -4,9 +4,9 @@
 
 - Added `VaultEncryption`, using AES-256-GCM (`AES/GCM/NoPadding`) with a fresh 96-bit IV per file and a 128-bit authentication tag.
 - The AES key is generated and held by Android Keystore under alias `calculator_vault_file_key_v1`; the key is not stored in app preferences or source code and is not exportable through the app.
-- New photo, video, and document imports are encrypted while streaming into the app-private vault directories. Plaintext copies are not written to those vault directories during new imports.
+- At initial Phase 8 implementation, photo, video, and document imports were encrypted while streaming into app-private vault directories. Plaintext copies are not written to those vault directories during new imports.
 - Existing Phase 4–7 plaintext vault files are migrated when their library is opened. Migration uses a temporary encrypted file and a plaintext backup/rename sequence; interrupted migration files are reconciled on the next scan.
-- Vault listings and deletion operations accept only files with the encrypted file header.
+- At initial Phase 8 implementation, vault listings and deletion operations accepted only files with the encrypted file header.
 - Photo thumbnails are decoded from a temporary decrypted cache file which is deleted after decoding.
 - Video playback decrypts to an app-private temporary cache file; the temporary file is deleted when playback is closed or the vault screen is disposed.
 - The PIN remains stored as a salted PBKDF2-HMAC-SHA256 hash, never as plaintext. The existing lockout behavior remains.
