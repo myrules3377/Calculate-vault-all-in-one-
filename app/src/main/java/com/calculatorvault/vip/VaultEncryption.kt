@@ -112,8 +112,20 @@ internal class VaultEncryption(private val context: Context) {
     fun migrateDirectory(directory: File): Boolean {
         if (!directory.exists()) return true
         val files = directory.listFiles() ?: return false
-        for (file in files) {
-            if (!file.isFile || file.name.endsWith(".encrypting") || file.name.endsWith(".decrypting")) continue
+        // Recover an interrupted migration before processing ordinary vault entries.
+        for (file in files.filter { it.name.endsWith(".migration") }) {
+            val original = File(directory, file.name.removeSuffix(".migration"))
+            val backup = File(directory, original.name + ".plaintext-backup")
+            if (!original.exists() && isEncrypted(file)) {
+                if (!file.renameTo(original)) return false
+            } else {
+                file.delete()
+            }
+            if (original.exists()) backup.delete()
+        }
+        for (file in directory.listFiles() ?: return false) {
+            if (!file.isFile || file.name.endsWith(".encrypting") || file.name.endsWith(".decrypting") ||
+                file.name.endsWith(".migration") || file.name.endsWith(".plaintext-backup")) continue
             if (isEncrypted(file)) continue
             val encrypted = File(directory, file.name + ".migration")
             val success = FileInputStream(file).use { encrypt(it, encrypted) }
