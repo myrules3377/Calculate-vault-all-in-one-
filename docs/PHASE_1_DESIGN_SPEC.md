@@ -20,6 +20,9 @@
 
 ## Motion and accessibility
 - Animated screen transitions.
+- Edge-to-edge system bars with safe-drawing insets to prevent content overlap.
+- Scroll-safe calculator, PIN and detail layouts for shorter screens.
+- Android system Back navigation between the prototype screens.
 - Large keypad and card touch targets.
 - Content labels for primary lock and navigation controls.
 - Dark surfaces with high-contrast text and accent states.
