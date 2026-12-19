@@ -243,8 +243,7 @@ private fun VaultPage(page: Page, navigate: (Page) -> Unit, back: () -> Unit) {
                 Column {
                     Text("WELCOME TO YOUR VAULT", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
                     Spacer(Modifier.height(8.dp))
-                    Text("Your privacy.
-Your space.", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold, lineHeight = 31.sp)
+                    Text("Your privacy.\nYour space.", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold, lineHeight = 31.sp)
                     Text("A considered home for the things you keep personal.", color = Muted, fontSize = 11.sp)
                 }
             }
