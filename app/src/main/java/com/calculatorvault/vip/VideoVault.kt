@@ -2,6 +2,7 @@ package com.calculatorvault.vip
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.view.View
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -89,7 +90,21 @@ internal class VideoVaultRepository(private val context: Context) {
         if (video.file.parentFile != vaultDirectory || !encryption.isEncrypted(video.file)) return@withContext false
         val output = try { context.contentResolver.openOutputStream(destination, "w") } catch (_: Exception) { null }
             ?: return@withContext false
-        output.use { stream -> encryption.decryptToOutputStream(video.file, stream) }
+        val success = try {
+            output.use { stream -> encryption.decryptToOutputStream(video.file, stream) }
+        } catch (_: Exception) {
+            false
+        }
+        if (!success) {
+            // The SAF destination was created for this export. Remove any incomplete
+            // plaintext output so a failed authentication/write never looks successful.
+            val resolver = context.contentResolver
+            val deleted = runCatching { resolver.delete(destination, null, null) > 0 }.getOrDefault(false)
+            if (!deleted) {
+                runCatching { DocumentsContract.deleteDocument(resolver, destination) }
+            }
+        }
+        success
     }
     suspend fun deleteVideo(video: VaultVideo): Boolean = withContext(Dispatchers.IO) {
         video.file.parentFile == vaultDirectory && encryption.isEncrypted(video.file) && VaultRecycleBin(context).moveToTrash("videos", video.file)
