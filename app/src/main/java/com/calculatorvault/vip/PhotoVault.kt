@@ -98,7 +98,7 @@ internal class PhotoVaultRepository(private val context: Context) {
             try {
                 val input = context.contentResolver.openInputStream(uri) ?: return@forEach
                 input.use { source ->
-                    if (encryption.encryptChunked(source, destination)) imported++ else destination.delete()
+                    if (encryption.copyUnencrypted(source, destination)) imported++ else destination.delete()
                 }
             } catch (_: Exception) {
                 destination.delete()
