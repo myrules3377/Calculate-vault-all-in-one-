@@ -43,11 +43,13 @@ internal fun isSupportedPhotoMimeType(mimeType: String?): Boolean =
 
 internal class PhotoVaultRepository(private val context: Context) {
     private val vaultDirectory = File(context.filesDir, "photo-vault")
+    private val encryption = VaultEncryption(context)
 
     suspend fun listPhotos(): List<VaultPhoto> = withContext(Dispatchers.IO) {
         if (!vaultDirectory.exists()) return@withContext emptyList()
+        if (!encryption.migrateDirectory(vaultDirectory)) return@withContext emptyList()
         vaultDirectory.listFiles()
-            ?.filter { it.isFile && it.length() > 0L }
+            ?.filter { it.isFile && it.length() > 0L && encryption.isEncrypted(it) }
             ?.sortedByDescending { it.lastModified() }
             ?.map(::VaultPhoto)
             ?: emptyList()
@@ -64,8 +66,9 @@ internal class PhotoVaultRepository(private val context: Context) {
             val destination = File(vaultDirectory, "${UUID.randomUUID()}.$extension")
             try {
                 val input = context.contentResolver.openInputStream(uri) ?: return@forEach
-                input.use { source -> destination.outputStream().use { target -> source.copyTo(target) } }
-                if (destination.length() > 0L) imported++ else destination.delete()
+                input.use { source ->
+                    if (encryption.encrypt(source, destination)) imported++ else destination.delete()
+                }
             } catch (_: Exception) {
                 destination.delete()
             }
@@ -74,7 +77,17 @@ internal class PhotoVaultRepository(private val context: Context) {
     }
 
     suspend fun deletePhoto(photo: VaultPhoto): Boolean = withContext(Dispatchers.IO) {
-        photo.file.parentFile == vaultDirectory && photo.file.delete()
+        photo.file.parentFile == vaultDirectory && encryption.isEncrypted(photo.file) && photo.file.delete()
+    }
+
+    suspend fun loadPreview(photo: VaultPhoto): Bitmap? = withContext(Dispatchers.IO) {
+        val clearFile = encryption.decryptToCache(photo.file) ?: return@withContext null
+        try {
+            val options = BitmapFactory.Options().apply { inSampleSize = 4 }
+            BitmapFactory.decodeFile(clearFile.absolutePath, options)
+        } finally {
+            clearFile.delete()
+        }
     }
 
 }
@@ -155,7 +168,7 @@ internal fun PhotoVaultContent() {
             photos.chunked(2).forEach { rowPhotos ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     rowPhotos.forEach { photo ->
-                        PhotoVaultTile(photo, onDelete = {
+                        PhotoVaultTile(photo, context, onDelete = {
                             scope.launch {
                                 if (repository.deletePhoto(photo)) {
                                     photos = repository.listPhotos()
@@ -170,20 +183,15 @@ internal fun PhotoVaultContent() {
             }
         }
         Spacer(Modifier.height(12.dp))
-        Text("Privacy note: this phase copies photos into app-private storage, but files are not encrypted yet. Encryption is planned for Phase 8. Uninstalling the app can delete these copies.",
+        Text("Photos are encrypted with AES-256-GCM. The key is protected by Android Keystore. Uninstalling the app can delete these copies.",
             color = Color(0xFF9A9AA8), fontSize = 10.sp, lineHeight = 15.sp)
     }
 }
 
 @Composable
-private fun PhotoVaultTile(photo: VaultPhoto, onDelete: () -> Unit, modifier: Modifier = Modifier) {
+private fun PhotoVaultTile(photo: VaultPhoto, context: Context, onDelete: () -> Unit, modifier: Modifier = Modifier) {
     val bitmap by produceState<Bitmap?>(initialValue = null, key1 = photo.file.absolutePath) {
-        value = withContext(Dispatchers.IO) {
-            try {
-                val options = BitmapFactory.Options().apply { inSampleSize = 4 }
-                BitmapFactory.decodeFile(photo.file.absolutePath, options)
-            } catch (_: Exception) { null }
-        }
+        value = try { PhotoVaultRepository(context).loadPreview(photo) } catch (_: Exception) { null }
     }
     Column(
         modifier.clip(RoundedCornerShape(17.dp)).background(Color(0xFF0D0D12))
