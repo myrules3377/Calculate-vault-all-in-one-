@@ -111,4 +111,21 @@ class VaultEncryptionTest {
         assertTrue(restored.readText() == "keep-existing-data")
     }
 
+
+    @Test
+    fun migratesLegacyEncryptedVideoToChunkedWithoutChangingContent() {
+        val directory = Files.createTempDirectory("vault-video-migration-test").toFile()
+        val legacy = File(directory, "legacy-video.mp4")
+        val restored = File(directory, "restored-video.mp4")
+        val original = ByteArray(180_000) { (it * 7).toByte() }
+        val crypto = testCipher()
+
+        assertTrue(crypto.encrypt(ByteArrayInputStream(original), legacy))
+        assertTrue(!crypto.isChunked(legacy))
+        assertTrue(crypto.migrateLegacyVideoToChunked(legacy))
+        assertTrue(crypto.isChunked(legacy))
+        assertTrue(crypto.decrypt(legacy, restored))
+        assertArrayEquals(original, restored.readBytes())
+    }
+
 }
