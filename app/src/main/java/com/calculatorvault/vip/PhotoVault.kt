@@ -15,6 +15,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
@@ -35,6 +38,8 @@ import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.io.File
 import java.util.UUID
 
@@ -57,6 +62,7 @@ internal fun calculatePhotoSampleSize(width: Int, height: Int, maxDimension: Int
 internal class PhotoVaultRepository(private val context: Context) {
     private val vaultDirectory = File(context.filesDir, "photo-vault")
     private val encryption = VaultEncryption(context)
+    private val previewSlots = Semaphore(2)
 
     suspend fun listPhotos(): List<VaultPhoto> = withContext(Dispatchers.IO) {
         if (!vaultDirectory.exists()) return@withContext emptyList()
@@ -94,19 +100,21 @@ internal class PhotoVaultRepository(private val context: Context) {
     }
 
     suspend fun loadPreview(photo: VaultPhoto, fullSize: Boolean = false): Bitmap? = withContext(Dispatchers.IO) {
-        val clearFile = encryption.decryptToCache(photo.file) ?: return@withContext null
-        try {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(clearFile.absolutePath, bounds)
-            val maxDimension = if (fullSize) 2560 else 640
-            val options = BitmapFactory.Options().apply {
-                inSampleSize = calculatePhotoSampleSize(bounds.outWidth, bounds.outHeight, maxDimension)
-                inPreferredConfig = if (fullSize) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
-                inScaled = false
+        previewSlots.withPermit {
+            val clearFile = encryption.decryptToCache(photo.file) ?: return@withPermit null
+            try {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(clearFile.absolutePath, bounds)
+                val maxDimension = if (fullSize) 2560 else 640
+                val options = BitmapFactory.Options().apply {
+                    inSampleSize = calculatePhotoSampleSize(bounds.outWidth, bounds.outHeight, maxDimension)
+                    inPreferredConfig = if (fullSize) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
+                    inScaled = false
+                }
+                BitmapFactory.decodeFile(clearFile.absolutePath, options)
+            } finally {
+                clearFile.delete()
             }
-            BitmapFactory.decodeFile(clearFile.absolutePath, options)
-        } finally {
-            clearFile.delete()
         }
     }
 
@@ -187,21 +195,31 @@ internal fun PhotoVaultContent() {
                     color = Color(0xFF9A9AA8), fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         } else {
-            photos.chunked(2).forEach { rowPhotos ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    rowPhotos.forEach { photo ->
-                        PhotoVaultTile(photo, context, onOpen = { openedPhoto = photo }, onThumbnailLoaded = { bitmap -> if (bitmap != null) thumbnails[photo.file.absolutePath] = bitmap }, onDelete = {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier.fillMaxWidth().height(520.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(photos, key = { it.file.absolutePath }) { photo ->
+                    PhotoVaultTile(
+                        photo, repository,
+                        onOpen = { openedPhoto = photo },
+                        onThumbnailLoaded = { bitmap ->
+                            if (bitmap != null) thumbnails[photo.file.absolutePath] = bitmap
+                        },
+                        onDelete = {
                             scope.launch {
                                 if (repository.deletePhoto(photo)) {
                                     photos = repository.listPhotos()
+                                    thumbnails.remove(photo.file.absolutePath)
                                     message = "Photo removed from this vault."
                                 } else message = "Could not remove this photo."
                             }
-                        }, modifier = Modifier.weight(1f))
-                    }
-                    if (rowPhotos.size == 1) Spacer(Modifier.weight(1f))
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
-                Spacer(Modifier.height(10.dp))
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -233,9 +251,9 @@ internal fun PhotoVaultContent() {
 }
 
 @Composable
-private fun PhotoVaultTile(photo: VaultPhoto, context: Context, onOpen: () -> Unit, onThumbnailLoaded: (Bitmap?) -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier) {
+private fun PhotoVaultTile(photo: VaultPhoto, repository: PhotoVaultRepository, onOpen: () -> Unit, onThumbnailLoaded: (Bitmap?) -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier) {
     val bitmap by produceState<Bitmap?>(initialValue = null, key1 = photo.file.absolutePath) {
-        value = try { PhotoVaultRepository(context).loadPreview(photo) } catch (_: Exception) { null }
+        value = try { repository.loadPreview(photo) } catch (_: Exception) { null }
         onThumbnailLoaded(value)
     }
     Column(
