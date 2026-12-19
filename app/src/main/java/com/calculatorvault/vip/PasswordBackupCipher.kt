@@ -75,8 +75,7 @@ internal object PasswordBackupCipher {
             FileInputStream(source).use { input ->
                 FileOutputStream(temp).use { output -> transform(input, output) }
             }
-            if (destination.exists() && !destination.delete()) return false
-            temp.renameTo(destination).also { if (!it) temp.delete() }
+            replaceFileSafely(temp, destination).also { if (!it) temp.delete() }
         } catch (_: Exception) {
             temp.delete()
             false
