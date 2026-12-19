@@ -590,7 +590,7 @@ private fun DetailContent(page: Page, setPickerInProgress: (Boolean) -> Unit) {
             Spacer(Modifier.height(16.dp))
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Card)
                 .border(1.dp, Hairline, RoundedCornerShape(20.dp)).padding(17.dp)) {
-                Text("DEVICE KEY WARNING", color = Gold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                Text("UNENCRYPTED STORAGE NOTICE", color = Gold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                 Spacer(Modifier.height(7.dp))
                 Text("Vault media files are not individually encrypted. Protect your phone with a screen lock, keep your app PIN private, and use a password-protected backup when moving files.",
                     color = Color.White, fontSize = 12.sp, lineHeight = 18.sp)
