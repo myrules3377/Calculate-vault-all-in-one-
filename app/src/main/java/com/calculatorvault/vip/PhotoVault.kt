@@ -98,10 +98,11 @@ internal class PhotoVaultRepository(private val context: Context) {
         try {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(clearFile.absolutePath, bounds)
-            val maxDimension = if (fullSize) 2048 else 640
+            val maxDimension = if (fullSize) 2560 else 640
             val options = BitmapFactory.Options().apply {
                 inSampleSize = calculatePhotoSampleSize(bounds.outWidth, bounds.outHeight, maxDimension)
-                inPreferredConfig = Bitmap.Config.RGB_565
+                inPreferredConfig = if (fullSize) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
+                inScaled = false
             }
             BitmapFactory.decodeFile(clearFile.absolutePath, options)
         } finally {
@@ -119,6 +120,7 @@ internal fun PhotoVaultContent() {
     var photos by remember { mutableStateOf(emptyList<VaultPhoto>()) }
     var busy by remember { mutableStateOf(false) }
     var openedPhoto by remember { mutableStateOf<VaultPhoto?>(null) }
+    val thumbnails = remember { mutableStateMapOf<String, Bitmap>() }
     var message by remember { mutableStateOf("Photos are stored in this app's private files area.") }
 
     fun refresh() {
@@ -188,7 +190,7 @@ internal fun PhotoVaultContent() {
             photos.chunked(2).forEach { rowPhotos ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     rowPhotos.forEach { photo ->
-                        PhotoVaultTile(photo, context, onOpen = { openedPhoto = photo }, onDelete = {
+                        PhotoVaultTile(photo, context, onOpen = { openedPhoto = photo }, onThumbnailLoaded = { bitmap -> if (bitmap != null) thumbnails[photo.file.absolutePath] = bitmap }, onDelete = {
                             scope.launch {
                                 if (repository.deletePhoto(photo)) {
                                     photos = repository.listPhotos()
@@ -231,9 +233,10 @@ internal fun PhotoVaultContent() {
 }
 
 @Composable
-private fun PhotoVaultTile(photo: VaultPhoto, context: Context, onOpen: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier) {
+private fun PhotoVaultTile(photo: VaultPhoto, context: Context, onOpen: () -> Unit, onThumbnailLoaded: (Bitmap?) -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier) {
     val bitmap by produceState<Bitmap?>(initialValue = null, key1 = photo.file.absolutePath) {
         value = try { PhotoVaultRepository(context).loadPreview(photo) } catch (_: Exception) { null }
+        onThumbnailLoaded(value)
     }
     Column(
         modifier.clip(RoundedCornerShape(17.dp)).background(Color(0xFF0D0D12))
