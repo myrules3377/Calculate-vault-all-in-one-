@@ -367,6 +367,8 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
                 activePlayer = null
                 playbackReady = false
                 selected = null
+                (context as? Activity)?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                forcedOrientation = false
             },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
         ) {
@@ -390,7 +392,7 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
                             player = activePlayer
                             keepScreenOn = true
                             resizeMode = when (aspectMode) {
-                                "FILL" -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                                "FILL", "STRETCH" -> AspectRatioFrameLayout.RESIZE_MODE_FILL
                                 "ZOOM" -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                                 else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
                             }
@@ -398,7 +400,7 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
                         update = { view ->
                             view.player = activePlayer
                             view.resizeMode = when (aspectMode) {
-                                "FILL" -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                                "FILL", "STRETCH" -> AspectRatioFrameLayout.RESIZE_MODE_FILL
                                 "ZOOM" -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                                 else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
                             }
