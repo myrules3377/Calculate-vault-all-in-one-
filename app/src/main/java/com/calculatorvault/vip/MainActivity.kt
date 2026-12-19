@@ -498,6 +498,7 @@ private fun DetailContent(page: Page) {
                 { count -> settings.lastBackupAt = System.currentTimeMillis(); "Encrypted backup created. $count vault item(s) included. Keep your password safe." },
                 { "Backup failed: ${it.message ?: "unknown error"}" }
             )
+            backupPassword = ""
             backupBusy = false
         }
     }
@@ -510,6 +511,7 @@ private fun DetailContent(page: Page) {
                 { count -> settings.lastRestoreAt = System.currentTimeMillis(); "Restore successful. $count item(s) added. Existing vault items were kept." },
                 { "Restore failed: ${it.message ?: "wrong password or damaged backup"}" }
             )
+            backupPassword = ""
             backupBusy = false
         }
     }
