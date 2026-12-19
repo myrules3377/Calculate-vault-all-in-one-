@@ -7,7 +7,7 @@ android {
     namespace = "com.calculatorvault.vip"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.calculatorvault.vip"
+        applicationId = "com.calculatorvault.vip2026"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
