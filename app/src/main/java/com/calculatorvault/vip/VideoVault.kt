@@ -142,7 +142,6 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
     LaunchedEffect(selected?.file?.absolutePath) {
         activeVideoView?.stopPlayback()
         activeVideoView = null
-        playbackFile?.delete()
         playbackFile = null
         playerError = false
         val target = selected
@@ -229,7 +228,6 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
                             if (selected?.file == video.file) {
                                 activeVideoView?.stopPlayback()
                                 activeVideoView = null
-                                playbackFile?.delete()
                                 playbackFile = null
                                 selected = null
                             }
