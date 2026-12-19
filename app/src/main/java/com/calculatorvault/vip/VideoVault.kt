@@ -3,8 +3,6 @@ package com.calculatorvault.vip
 import android.content.Context
 import android.net.Uri
 import android.view.View
-import android.widget.MediaController
-import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,6 +27,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.ui.PlayerView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -84,7 +87,10 @@ internal class VideoVaultRepository(private val context: Context) {
         video.file.parentFile == vaultDirectory && encryption.isEncrypted(video.file) && VaultRecycleBin(context).moveToTrash("videos", video.file)
     }
 
-    suspend fun decryptForPlayback(video: VaultVideo): File? = withContext(Dispatchers.IO) {
+    fun isChunked(video: VaultVideo): Boolean =
+        video.file.parentFile == vaultDirectory && encryption.isChunked(video.file)
+
+    suspend fun decryptLegacyForPlayback(video: VaultVideo): File? = withContext(Dispatchers.IO) {
         if (video.file.parentFile != vaultDirectory || !encryption.isEncrypted(video.file)) null
         else encryption.decryptToCache(video.file)
     }
@@ -99,8 +105,8 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
     var selected by remember { mutableStateOf<VaultVideo?>(null) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("Videos are copied into this app's private files area.") }
-    var activeVideoView by remember { mutableStateOf<VideoView?>(null) }
-    var playbackFile by remember { mutableStateOf<File?>(null) }
+    var activePlayer by remember { mutableStateOf<ExoPlayer?>(null) }
+    var playbackReady by remember { mutableStateOf(false) }
     var playerError by remember { mutableStateOf(false) }
 
     fun refresh() {
@@ -114,9 +120,9 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
         val currentIndex = videos.indexOfFirst { it.file == selected?.file }
         val next = videos.getOrNull(currentIndex + direction)
         if (next != null) {
-            activeVideoView?.stopPlayback()
-            activeVideoView = null
-            playbackFile = null
+            activePlayer?.release()
+            activePlayer = null
+            playbackReady = false
             playerError = false
             selected = next
         }
@@ -140,21 +146,46 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
 
     LaunchedEffect(repository) { refresh() }
     LaunchedEffect(selected?.file?.absolutePath) {
-        activeVideoView?.stopPlayback()
-        activeVideoView = null
-        playbackFile = null
+        activePlayer?.release()
+        activePlayer = null
+        playbackReady = false
         playerError = false
         val target = selected
-        playbackFile = target?.let { repository.decryptForPlayback(it) }
-        if (target != null && playbackFile == null) {
-            playerError = true
-            message = "Video could not be decrypted. The vault file may be damaged or the security key is unavailable."
+        if (target != null) {
+            try {
+                val player = ExoPlayer.Builder(context).build()
+                val mediaItem: MediaItem
+                val mediaSource: androidx.media3.exoplayer.source.MediaSource
+                if (repository.isChunked(target)) {
+                    mediaItem = MediaItem.fromUri(Uri.parse("vault://${target.file.name}"))
+                    val factory = ProgressiveMediaSource.Factory(
+                        VaultChunkedDataSource.Factory(target.file, VaultEncryption(context))
+                    )
+                    mediaSource = factory.createMediaSource(mediaItem)
+                } else {
+                    val clearFile = repository.decryptLegacyForPlayback(target)
+                        ?: throw IllegalStateException("Legacy video could not be decrypted")
+                    mediaItem = MediaItem.fromUri(Uri.fromFile(clearFile))
+                    mediaSource = ProgressiveMediaSource.Factory(DefaultDataSource.Factory(context))
+                        .createMediaSource(mediaItem)
+                }
+                activePlayer = player
+                player.setMediaSource(mediaSource)
+                player.playWhenReady = true
+                player.prepare()
+                playbackReady = true
+            } catch (error: Exception) {
+                activePlayer?.release()
+                activePlayer = null
+                playerError = true
+                message = "Video could not start: ${error.message ?: "unsupported or damaged file"}"
+            }
         }
     }
     DisposableEffect(Unit) {
         onDispose {
-            activeVideoView?.stopPlayback()
-            activeVideoView = null
+            activePlayer?.release()
+            activePlayer = null
         }
     }
 
@@ -226,9 +257,9 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
                     IconButton(onClick = {
                         scope.launch {
                             if (selected?.file == video.file) {
-                                activeVideoView?.stopPlayback()
-                                activeVideoView = null
-                                playbackFile = null
+                                activePlayer?.release()
+                                activePlayer = null
+                                playbackReady = false
                                 selected = null
                             }
                             if (repository.deleteVideo(video)) {
@@ -272,26 +303,14 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
                 onDispose { decor.systemUiVisibility = oldFlags }
             }
             Box(Modifier.fillMaxSize().background(Color.Black)) {
-                if (playbackFile != null) {
+                if (activePlayer != null) {
                     AndroidView(
-                        factory = { viewContext ->
-                            VideoView(viewContext).also { player ->
-                                activeVideoView = player
-                                val controller = MediaController(viewContext)
-                                controller.setAnchorView(player)
-                                player.setMediaController(controller)
-                                player.setVideoPath(playbackFile!!.absolutePath)
-                                player.setOnPreparedListener { mediaPlayer ->
-                                    mediaPlayer.isLooping = false
-                                    player.start()
-                                }
-                                player.setOnErrorListener { _, _, _ ->
-                                    playerError = true
-                                    message = "This video format or codec is not supported by this device."
-                                    true
-                                }
-                            }
-                        },
+                        factory = { viewContext -> PlayerView(viewContext).apply {
+                            useController = true
+                            player = activePlayer
+                            keepScreenOn = true
+                        } },
+                        update = { it.player = activePlayer },
                         modifier = Modifier.fillMaxSize()
                     )
                 } else if (!playerError) {
@@ -303,9 +322,9 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = {
-                            activeVideoView?.stopPlayback()
-                            activeVideoView = null
-                            playbackFile = null
+                            activePlayer?.release()
+                            activePlayer = null
+                            playbackReady = false
                             selected = null
                         }) { Text("CLOSE", color = Color(0xFFFFD700), fontWeight = FontWeight.Bold) }
                         Text(video.file.name, color = Color.White, fontSize = 11.sp,
