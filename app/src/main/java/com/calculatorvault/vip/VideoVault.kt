@@ -54,8 +54,11 @@ internal class VideoVaultRepository(private val context: Context) {
     suspend fun listVideos(): List<VaultVideo> = withContext(Dispatchers.IO) {
         if (!vaultDirectory.exists()) return@withContext emptyList()
         if (!encryption.migrateDirectory(vaultDirectory)) return@withContext emptyList()
+        val storedFiles = vaultDirectory.listFiles() ?: return@withContext emptyList()
+        storedFiles.filter { it.isFile && encryption.isEncrypted(it) && !encryption.isChunked(it) }
+            .forEach { legacy -> encryption.migrateLegacyVideoToChunked(legacy) }
         vaultDirectory.listFiles()
-            ?.filter { it.isFile && it.length() > 0L && encryption.isEncrypted(it) }
+            ?.filter { it.isFile && it.length() > 0L && encryption.isChunked(it) }
             ?.sortedByDescending { it.lastModified() }
             ?.map(::VaultVideo)
             ?: emptyList()
