@@ -80,30 +80,38 @@ internal class VaultEncryption(
         } catch (_: Exception) { false }
     }
 
-    fun encrypt(input: InputStream, destination: File): Boolean {
-        val temp = File(destination.parentFile, destination.name + ".encrypting")
+    /** New vault items are copied as-is; legacy encrypted items remain readable below. */
+    fun encrypt(input: InputStream, destination: File): Boolean = copyInputToFile(input, destination)
+
+    private fun copyInputToFile(input: InputStream, destination: File): Boolean {
+        val temp = File(destination.parentFile, destination.name + ".copying")
         return try {
             destination.parentFile?.let { if (!it.exists() && !it.mkdirs()) return false }
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.ENCRYPT_MODE, key())
-            FileOutputStream(temp).use { raw ->
-                raw.write(MAGIC)
-                raw.write(cipher.iv)
-                CipherOutputStream(raw, cipher).use { encrypted -> input.copyTo(encrypted, 256 * 1024) }
-            }
-            if (temp.length() < MAGIC.size + IV_LENGTH + 16) {
-                temp.delete()
-                false
-            } else {
-                replaceFileSafely(temp, destination).also { if (!it) temp.delete() }
-            }
+            FileOutputStream(temp).use { output -> input.copyTo(output, 256 * 1024) }
+            replaceFileSafely(temp, destination).also { if (!it) temp.delete() }
         } catch (_: Exception) {
             temp.delete()
             false
         }
     }
 
+    private fun replaceFileSafely(temp: File, destination: File): Boolean {
+        val backup = File(destination.parentFile, destination.name + ".replace-backup")
+        backup.delete()
+        if (destination.exists() && !destination.renameTo(backup)) return false
+        if (temp.renameTo(destination)) {
+            backup.delete()
+            return true
+        }
+        if (backup.exists()) backup.renameTo(destination)
+        return false
+    }
+
     fun decrypt(encryptedFile: File, destination: File): Boolean {
+        if (!isEncrypted(encryptedFile)) {
+            return try { FileInputStream(encryptedFile).use { copyInputToFile(it, destination) } }
+            catch (_: Exception) { false }
+        }
         if (isChunked(encryptedFile)) return decryptChunkedToFile(encryptedFile, destination)
         val temp = File(destination.parentFile, destination.name + ".decrypting")
         return try {
@@ -155,50 +163,8 @@ internal class VaultEncryption(
         }
     }
 
-    fun encryptChunked(input: InputStream, destination: File): Boolean {
-        val temp = File(destination.parentFile, destination.name + ".encrypting")
-        return try {
-            destination.parentFile?.let { if (!it.exists() && !it.mkdirs()) return false }
-            val prefix = ByteArray(8).also { java.security.SecureRandom().nextBytes(it) }
-            val buffer = ByteArray(CHUNK_SIZE)
-            var total = 0L
-            FileOutputStream(temp).use { output ->
-                output.write(CHUNK_MAGIC)
-                output.write(ByteBuffer.allocate(12).order(ByteOrder.BIG_ENDIAN).putInt(CHUNK_SIZE).putLong(-1L).array())
-                output.write(prefix)
-                var index = 0L
-                while (true) {
-                    var count = 0
-                    while (count < buffer.size) {
-                        val n = input.read(buffer, count, buffer.size - count)
-                        if (n < 0) break
-                        if (n == 0) continue
-                        count += n
-                    }
-                    if (count == 0) break
-                    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-                    val nonce = ByteBuffer.allocate(12).put(prefix).putInt(index.toInt()).array()
-                    cipher.init(Cipher.ENCRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, nonce))
-                    cipher.updateAAD(ByteBuffer.allocate(8).putLong(index).array())
-                    output.write(cipher.doFinal(buffer, 0, count))
-                    total += count
-                    index++
-                    if (count < buffer.size) break
-                }
-            }
-            RandomAccessFile(temp, "rw").use { raf ->
-                raf.seek(8L)
-                raf.writeLong(total)
-                raf.fd.sync()
-            }
-            val info = chunkedInfo(temp)
-            if (info.plainLength != total) { temp.delete(); false }
-            else replaceFileSafely(temp, destination).also { if (!it) temp.delete() }
-        } catch (_: Exception) {
-            temp.delete()
-            false
-        }
-    }
+    /** Compatibility name: new vault imports are stored unencrypted for fast access. */
+    fun encryptChunked(input: InputStream, destination: File): Boolean = copyInputToFile(input, destination)
 
     internal fun decryptChunk(file: File, info: ChunkedInfo, index: Long): ByteArray {
         require(index in 0 until info.chunkCount) { "Invalid video chunk" }
@@ -219,8 +185,13 @@ internal class VaultEncryption(
 
     /** Decrypts a vault item directly to a caller-owned output stream without a plaintext temp file. */
     fun decryptToOutputStream(encryptedFile: File, output: java.io.OutputStream): Boolean {
-        if (!isEncrypted(encryptedFile)) return false
+        if (!encryptedFile.isFile) return false
         return try {
+            if (!isEncrypted(encryptedFile)) {
+                FileInputStream(encryptedFile).use { it.copyTo(output, 256 * 1024) }
+                output.flush()
+                return true
+            }
             if (isChunked(encryptedFile)) {
                 val info = chunkedInfo(encryptedFile)
                 var index = 0L
@@ -305,7 +276,7 @@ internal class VaultEncryption(
     }
 
     /** Encrypts legacy plaintext files in-place; keeps the original if conversion fails. */
-    fun migrateDirectory(directory: File, migratePlaintext: Boolean = true): Boolean {
+    fun migrateDirectory(directory: File, migratePlaintext: Boolean = false): Boolean {
         if (!directory.exists()) return true
         val files = directory.listFiles() ?: return false
         // Recover interrupted legacy-video swaps before treating directory leftovers as user files.
@@ -380,6 +351,8 @@ internal class VaultEncryption(
     }
 
     fun decryptToCache(file: File): File? {
+        if (!file.isFile) return null
+        if (!isEncrypted(file)) return file
         val appContext = context ?: return null
         val cache = File(appContext.cacheDir, "vault-preview")
         if (!cache.exists() && !cache.mkdirs()) return null
