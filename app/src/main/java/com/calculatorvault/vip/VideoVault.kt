@@ -85,6 +85,12 @@ internal class VideoVaultRepository(private val context: Context) {
         imported
     }
 
+    suspend fun exportVideo(video: VaultVideo, destination: Uri): Boolean = withContext(Dispatchers.IO) {
+        if (video.file.parentFile != vaultDirectory || !encryption.isEncrypted(video.file)) return@withContext false
+        val output = try { context.contentResolver.openOutputStream(destination, "w") } catch (_: Exception) { null }
+            ?: return@withContext false
+        output.use { stream -> encryption.decryptToOutputStream(video.file, stream) }
+    }
     suspend fun deleteVideo(video: VaultVideo): Boolean = withContext(Dispatchers.IO) {
         video.file.parentFile == vaultDirectory && encryption.isEncrypted(video.file) && VaultRecycleBin(context).moveToTrash("videos", video.file)
     }
@@ -115,6 +121,8 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
     var playbackReady by remember { mutableStateOf(false) }
     var buffering by remember { mutableStateOf(false) }
     var playerError by remember { mutableStateOf(false) }
+    var exportTarget by remember { mutableStateOf<VaultVideo?>(null) }
+    var exporting by remember { mutableStateOf(false) }
 
     fun refresh() {
         scope.launch {
@@ -135,6 +143,21 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
         }
     }
 
+    val exportPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("video/*")
+    ) { uri ->
+        val target = exportTarget
+        exportTarget = null
+        if (uri != null && target != null) {
+            scope.launch {
+                exporting = true
+                val success = repository.exportVideo(target, uri)
+                message = if (success) "Video saved to the location you selected."
+                    else "Video export failed. The destination may be unavailable or the encrypted file may be damaged."
+                exporting = false
+            }
+        }
+    }
     val picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(30)
     ) { uris ->
@@ -224,14 +247,14 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
         Spacer(Modifier.height(16.dp))
         Button(
             onClick = { onPickerStateChanged(true); picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
-            enabled = !busy,
+            enabled = !busy && !exporting,
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFD700), contentColor = Color.Black),
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth().height(52.dp)
         ) {
             Icon(Icons.Rounded.VideoLibrary, contentDescription = null)
             Spacer(Modifier.width(8.dp))
-            Text(if (busy) "IMPORTING..." else "IMPORT VIDEOS", fontWeight = FontWeight.Bold)
+            Text(if (busy) "IMPORTING..." else if (exporting) "SAVING..." else "IMPORT VIDEOS", fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(10.dp))
         Text(message, color = Color(0xFF00E5FF), fontSize = 11.sp, lineHeight = 16.sp)
@@ -277,6 +300,13 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
                             overflow = TextOverflow.Ellipsis)
                         Text(formatVideoSize(video.file.length()), color = Color(0xFF9A9AA8), fontSize = 9.sp)
                     }
+                    TextButton(
+                        onClick = {
+                            exportTarget = video
+                            exportPicker.launch("vault_video_" + System.currentTimeMillis() + "." + video.file.extension.ifBlank { "mp4" })
+                        },
+                        enabled = !exporting
+                    ) { Text("SAVE", color = if (exporting) Color.Gray else Color(0xFF00E5FF), fontSize = 10.sp, fontWeight = FontWeight.Bold) }
                     IconButton(onClick = {
                         scope.launch {
                             if (selected?.file == video.file) {
