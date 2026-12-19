@@ -21,7 +21,7 @@ internal class PinCredentialStore(context: Context) {
         if (!isValidPin(pin)) return false
         return try {
             val salt = ByteArray(SALT_BYTES).also(SecureRandom()::nextBytes)
-            val hash = derive(pin, salt)
+            val hash = PinHasher.derive(pin, salt)
             preferences.edit()
                 .putString(KEY_SALT, salt.toHex())
                 .putString(KEY_HASH, hash.toHex())
@@ -45,7 +45,7 @@ internal class PinCredentialStore(context: Context) {
             ?: return PinCheckResult.NotConfigured
 
         val matches = try {
-            MessageDigest.isEqual(expected, derive(pin, salt))
+            PinHasher.matches(pin, salt, expected)
         } catch (_: Exception) {
             false
         }
@@ -66,15 +66,6 @@ internal class PinCredentialStore(context: Context) {
         return PinCheckResult.Invalid
     }
 
-    private fun derive(pin: String, salt: ByteArray): ByteArray {
-        val spec = PBEKeySpec(pin.toCharArray(), salt, PBKDF2_ITERATIONS, KEY_BITS)
-        return try {
-            SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
-        } finally {
-            spec.clearPassword()
-        }
-    }
-
     private fun isValidPin(pin: String) = pin.length in 4..6 && pin.all(Char::isDigit)
 
     private fun ByteArray.toHex() = joinToString("") { "%02x".format(it) }
@@ -90,8 +81,6 @@ internal class PinCredentialStore(context: Context) {
         const val KEY_FAILURES = "failed_attempts"
         const val KEY_LOCK_UNTIL = "lock_until"
         const val SALT_BYTES = 16
-        const val KEY_BITS = 256
-        const val PBKDF2_ITERATIONS = 150_000
         const val MAX_FAILURES = 5
         const val LOCK_DURATION_MS = 30_000L
     }
@@ -102,4 +91,22 @@ internal sealed class PinCheckResult {
     data object Invalid : PinCheckResult()
     data object NotConfigured : PinCheckResult()
     data class Locked(val remainingMillis: Long) : PinCheckResult()
+}
+
+/** Deterministic, independently testable PIN hashing primitive. */
+internal object PinHasher {
+    private const val KEY_BITS = 256
+    private const val PBKDF2_ITERATIONS = 150_000
+
+    fun derive(pin: String, salt: ByteArray): ByteArray {
+        val spec = PBEKeySpec(pin.toCharArray(), salt, PBKDF2_ITERATIONS, KEY_BITS)
+        return try {
+            SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+        } finally {
+            spec.clearPassword()
+        }
+    }
+
+    fun matches(pin: String, salt: ByteArray, expected: ByteArray): Boolean =
+        MessageDigest.isEqual(expected, derive(pin, salt))
 }
