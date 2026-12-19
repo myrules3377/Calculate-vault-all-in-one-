@@ -60,7 +60,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Page(val heading: String) {
+internal enum class Page(val heading: String) {
     CALCULATOR("Calculator"), PIN("Private Access"), HOME("Vault Dashboard"),
     PHOTOS("Photo Vault"), VIDEOS("Video Vault"), APPS("Apps Lock"),
     FILES("Documents"), SECURITY("Security Center"), RECOVERY("Recovery"), SETTINGS("Settings")
@@ -74,7 +74,7 @@ private fun VaultApp() {
     val lifecycleOwner = LocalLifecycleOwner.current
     val credentialStore = remember { PinCredentialStore(context) }
     var page by remember { mutableStateOf(Page.CALCULATOR) }
-    val backStack = remember { mutableStateListOf(Page.CALCULATOR) }
+    val navigation = remember { VaultNavigationHistory() }
     var pin by remember { mutableStateOf("") }
     var firstPin by remember { mutableStateOf("") }
     var pinStage by remember { mutableStateOf(if (credentialStore.isConfigured()) PinStage.UNLOCK else PinStage.CREATE) }
@@ -84,34 +84,22 @@ private fun VaultApp() {
     val history = remember { mutableStateListOf<String>() }
 
     fun resetToCalculator() {
-        backStack.clear()
-        backStack.add(Page.CALCULATOR)
-        page = Page.CALCULATOR
+        page = navigation.reset()
         pin = ""
         firstPin = ""
         pinMessage = ""
     }
 
     fun navigateTo(destination: Page) {
-        if (destination == Page.CALCULATOR || destination == Page.PIN) return
-        if (destination == Page.HOME) {
-            backStack.clear()
-            backStack.add(Page.CALCULATOR)
-            backStack.add(Page.HOME)
-        } else if (backStack.lastOrNull() != destination) {
-            backStack.add(destination)
-        }
-        page = destination
+        page = navigation.navigate(destination)
     }
 
     fun goBack() {
-        if (page == Page.PIN) {
-            resetToCalculator()
-        } else if (backStack.size > 1) {
-            backStack.removeAt(backStack.lastIndex)
-            page = backStack.last()
-        } else {
-            resetToCalculator()
+        page = if (page == Page.PIN) navigation.reset() else navigation.back()
+        if (page == Page.CALCULATOR) {
+            pin = ""
+            firstPin = ""
+            pinMessage = ""
         }
     }
 
