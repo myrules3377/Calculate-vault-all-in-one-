@@ -116,7 +116,6 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
         if (next != null) {
             activeVideoView?.stopPlayback()
             activeVideoView = null
-            playbackFile?.delete()
             playbackFile = null
             playerError = false
             selected = next
@@ -157,7 +156,6 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
         onDispose {
             activeVideoView?.stopPlayback()
             activeVideoView = null
-            playbackFile?.delete()
         }
     }
 
@@ -258,7 +256,6 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
             onDismissRequest = {
                 activeVideoView?.stopPlayback()
                 activeVideoView = null
-                playbackFile?.delete()
                 playbackFile = null
                 selected = null
             },
