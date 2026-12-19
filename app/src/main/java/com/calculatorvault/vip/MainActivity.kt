@@ -106,7 +106,7 @@ private fun VaultApp() {
     val latestPage by rememberUpdatedState(page)
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP && latestPage != Page.CALCULATOR) {
+            if (event == Lifecycle.Event.ON_STOP && latestPage != Page.CALCULATOR && VaultSettings(context).autoLockEnabled) {
                 resetToCalculator()
             }
         }
@@ -476,54 +476,126 @@ private fun FeatureCard(feature: Feature, onClick: () -> Unit) {
 
 @Composable
 private fun DetailContent(page: Page) {
-    val media = page == Page.PHOTOS || page == Page.VIDEOS || page == Page.FILES
+    val context = LocalContext.current
+    val settings = remember(context) { VaultSettings(context) }
+    var autoLock by remember { mutableStateOf(settings.autoLockEnabled) }
+    var backupReminder by remember { mutableStateOf(settings.backupReminderEnabled) }
     val heading = when (page) {
-        Page.PHOTOS -> "Your private moments"
-        Page.VIDEOS -> "Your personal library"
-        Page.APPS -> "Choose apps to protect"
-        Page.FILES -> "Your important files"
         Page.SECURITY -> "Protection overview"
         Page.RECOVERY -> "Plan a safe recovery path"
         else -> "Make your vault yours"
     }
     val description = when (page) {
-        Page.PHOTOS, Page.VIDEOS -> "A dedicated space for personal media, organized for private viewing."
-        Page.APPS -> "Review installed apps and choose supported protection options."
-        Page.FILES -> "A calm, organized home for personal documents."
-        Page.SECURITY -> "Review PIN, biometrics, auto-lock and privacy controls."
-        Page.RECOVERY -> "Review recovery and backup choices before storing important files."
-        else -> "Personalize the experience and privacy preferences."
+        Page.SECURITY -> "Your vault uses a device PIN and Android Keystore-backed file encryption."
+        Page.RECOVERY -> "Create a password-protected backup before changing or resetting your phone."
+        else -> "Control how your private space behaves."
     }
     Spacer(Modifier.height(20.dp))
     Text(heading, color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(8.dp))
     Text(description, color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
     Spacer(Modifier.height(22.dp))
-    if (media) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Card).border(1.dp, Hairline, RoundedCornerShape(24.dp)).padding(25.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(when (page) { Page.PHOTOS -> Icons.Rounded.PhotoLibrary; Page.VIDEOS -> Icons.Rounded.VideoLibrary; else -> Icons.Rounded.FolderOpen }, null, tint = Gold, modifier = Modifier.size(45.dp))
-            Spacer(Modifier.height(13.dp))
-            Text("Your private space starts here", color = Color.White, fontWeight = FontWeight.SemiBold)
-            Text("Secure import and encrypted storage will be implemented in the dedicated vault phases.", color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center, lineHeight = 16.sp)
-        }
-    } else {
-        val rows = when (page) {
-            Page.APPS -> listOf("Protected apps", "Choose apps", "Unlock method", "Lock behavior")
-            Page.SECURITY -> listOf("PIN: salted PBKDF2-HMAC-SHA256", "Vault files: AES-256-GCM", "Encryption key: Android Keystore", "App backup: disabled")
-            Page.RECOVERY -> listOf("Recovery method", "Backup preferences", "Recovery guidance")
-            else -> listOf("Appearance", "Auto-lock", "Privacy", "About Calculator Vault VIP")
-        }
-        rows.forEachIndexed { index, label ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(17.dp)).background(Card).border(1.dp, Hairline, RoundedCornerShape(17.dp)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Tune, null, tint = if (index == 0) Gold else Cyan)
-                Spacer(Modifier.width(12.dp))
-                Text(label, color = Color.White, modifier = Modifier.weight(1f), fontSize = 13.sp)
-                Icon(Icons.Rounded.ChevronRight, null, tint = Muted)
+    when (page) {
+        Page.SECURITY -> {
+            listOf(
+                "PIN protection" to "Salted PBKDF2-HMAC-SHA256",
+                "Vault file encryption" to "AES-256-GCM authenticated encryption",
+                "Encryption key" to "Non-exportable Android Keystore key",
+                "Automatic cloud backup" to "Disabled to protect private files"
+            ).forEach { (title, detail) ->
+                Column(Modifier.fillMaxWidth().padding(bottom = 9.dp).clip(RoundedCornerShape(17.dp))
+                    .background(Card).border(1.dp, Hairline, RoundedCornerShape(17.dp)).padding(16.dp)) {
+                    Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(4.dp))
+                    Text(detail, color = Cyan, fontSize = 11.sp)
+                }
             }
+            SettingToggleCard(
+                title = "Auto-lock when app leaves foreground",
+                detail = "Return to calculator when the app goes to background.",
+                checked = autoLock,
+                onCheckedChange = {
+                    autoLock = it
+                    settings.autoLockEnabled = it
+                }
+            )
         }
+        Page.RECOVERY -> {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Card)
+                .border(1.dp, Hairline, RoundedCornerShape(20.dp)).padding(17.dp)) {
+                Text("DEVICE KEY WARNING", color = Gold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                Spacer(Modifier.height(7.dp))
+                Text("Vault encryption keys stay inside this phone's Android Keystore. Copying encrypted vault files alone will not make them readable on another phone.",
+                    color = Color.White, fontSize = 12.sp, lineHeight = 18.sp)
+                Spacer(Modifier.height(10.dp))
+                Text("Never uninstall the app or reset the phone until a backup has been created and checked. Your PIN is not included in a portable backup.",
+                    color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
+            }
+            Spacer(Modifier.height(12.dp))
+            SettingToggleCard(
+                title = "Backup reminder",
+                detail = "Keep a reminder visible to back up your vault regularly.",
+                checked = backupReminder,
+                onCheckedChange = {
+                    backupReminder = it
+                    settings.backupReminderEnabled = it
+                }
+            )
+            Spacer(Modifier.height(12.dp))
+            Text("ENCRYPTED BACKUP & RESTORE", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("Portable backup must decrypt items on this device, protect the archive with a password, then re-encrypt restored files with the destination phone's Keystore key. Backup and restore controls are being implemented next; no backup is created by this information screen.",
+                color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
+        }
+        Page.SETTINGS -> {
+            SettingToggleCard(
+                title = "Auto-lock when app leaves foreground",
+                detail = "Recommended on shared devices.",
+                checked = autoLock,
+                onCheckedChange = {
+                    autoLock = it
+                    settings.autoLockEnabled = it
+                }
+            )
+            Spacer(Modifier.height(10.dp))
+            SettingToggleCard(
+                title = "Backup reminder",
+                detail = "Show a reminder in Recovery settings.",
+                checked = backupReminder,
+                onCheckedChange = {
+                    backupReminder = it
+                    settings.backupReminderEnabled = it
+                }
+            )
+            Spacer(Modifier.height(16.dp))
+            Text("ABOUT CALCULATOR VAULT VIP", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("Offline-first private storage. Automatic Android cloud backup remains disabled. Keep your device secure and maintain a separate encrypted backup.",
+                color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
+        }
+        else -> Unit
     }
     Spacer(Modifier.height(18.dp))
-    Text("NAVIGATION ACTIVE • VAULT OPERATIONS ROLL OUT IN THEIR PHASES", color = Muted, fontSize = 8.sp, letterSpacing = .7.sp)
+    Text("SETTINGS ARE SAVED ON THIS DEVICE", color = Muted, fontSize = 8.sp, letterSpacing = .7.sp)
+}
+
+@Composable
+private fun SettingToggleCard(
+    title: String,
+    detail: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(Card)
+            .border(1.dp, Hairline, RoundedCornerShape(17.dp)).padding(start = 15.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            Text(detail, color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
 }
 
 internal fun calculate(raw: String): String? {
