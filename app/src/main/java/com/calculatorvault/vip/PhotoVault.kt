@@ -80,7 +80,7 @@ internal class PhotoVaultRepository(private val context: Context) {
         if (!vaultDirectory.exists()) return@withContext emptyList()
         if (!encryption.migrateDirectory(vaultDirectory, migratePlaintext = false)) return@withContext emptyList()
         vaultDirectory.listFiles()
-            ?.filter { it.isFile && it.length() > 0L && encryption.isEncrypted(it) }
+            ?.filter { it.isFile && it.length() > 0L }
             ?.sortedByDescending { it.lastModified() }
             ?.map(::VaultPhoto)
             ?: emptyList()
@@ -108,11 +108,11 @@ internal class PhotoVaultRepository(private val context: Context) {
     }
 
     suspend fun deletePhoto(photo: VaultPhoto): Boolean = withContext(Dispatchers.IO) {
-        photo.file.parentFile == vaultDirectory && encryption.isEncrypted(photo.file) && VaultRecycleBin(context).moveToTrash("photos", photo.file)
+        photo.file.parentFile == vaultDirectory && photo.file.isFile && VaultRecycleBin(context).moveToTrash("photos", photo.file)
     }
 
     suspend fun loadPreview(photo: VaultPhoto, fullSize: Boolean = false): Bitmap? = withContext(Dispatchers.IO) {
-        if (photo.file.parentFile != vaultDirectory || !encryption.isEncrypted(photo.file)) return@withContext null
+        if (photo.file.parentFile != vaultDirectory || !photo.file.isFile) return@withContext null
         val maxDimension = if (fullSize) 2560 else 640
         val cacheKey = "${photo.file.absolutePath}:${photo.file.length()}:${photo.file.lastModified()}:$maxDimension"
         decodedPreviews.get(cacheKey)?.let { return@withContext it }
@@ -253,7 +253,7 @@ internal fun PhotoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
             }
         }
         Spacer(Modifier.height(12.dp))
-        Text("Photos are encrypted with AES-256-GCM. The key is protected by Android Keystore. Uninstalling the app can delete these copies.",
+        Text("Photos are stored unencrypted in this app's private storage. Anyone with access to the unlocked app or a compromised/rooted device may access them. Uninstalling the app can delete these copies.",
             color = Color(0xFF9A9AA8), fontSize = 10.sp, lineHeight = 15.sp)
     }
     openedPhoto?.let { photo ->
