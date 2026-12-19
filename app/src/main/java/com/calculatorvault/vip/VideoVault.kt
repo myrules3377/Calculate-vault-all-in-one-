@@ -216,6 +216,8 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
         }
     }
     LaunchedEffect(selected?.file?.absolutePath) {
+        findVaultActivity(context)?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+        forcedOrientation = false
         activePlayer?.release()
         activePlayer = null
         playbackReady = false
@@ -382,7 +384,7 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
                 activePlayer = null
                 playbackReady = false
                 selected = null
-                (context as? Activity)?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                findVaultActivity(context)?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                 forcedOrientation = false
             },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
@@ -452,7 +454,7 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
                                 forcedOrientation = false
                             }) { Text("CLOSE", color = Color(0xFFFFD700), fontWeight = FontWeight.Bold) }
                             TextButton(onClick = {
-                                val activity = context as? Activity
+                                val activity = findVaultActivity(context)
                                 if (activity != null) {
                                     forcedOrientation = !forcedOrientation
                                     activity.requestedOrientation = if (forcedOrientation)
@@ -520,4 +522,13 @@ private fun formatVideoSize(bytes: Long): String {
     val mb = bytes / (1024.0 * 1024.0)
     return if (mb >= 1024.0) String.format("%.2f GB", mb / 1024.0)
     else String.format("%.1f MB", mb)
+}
+
+private fun findVaultActivity(context: Context): Activity? {
+    var current = context
+    while (current is android.content.ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return current as? Activity
 }
