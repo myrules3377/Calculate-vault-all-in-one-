@@ -180,8 +180,8 @@ internal fun VideoVaultContent() {
                             player.setMediaController(controller)
                             player.setVideoPath(playbackFile!!.absolutePath)
                             player.setOnPreparedListener { it.start() }
-                            player.setOnErrorListener { failedPlayer, _, _ ->
-                                failedPlayer.stopPlayback()
+                            player.setOnErrorListener { _, _, _ ->
+                                player.stopPlayback()
                                 message = "This video could not be played on this device."
                                 true
                             }
