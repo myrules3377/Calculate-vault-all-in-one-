@@ -91,7 +91,7 @@ internal class VideoVaultRepository(private val context: Context) {
 }
 
 @Composable
-internal fun VideoVaultContent() {
+internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
     val context = LocalContext.current
     val repository = remember(context) { VideoVaultRepository(context) }
     val scope = rememberCoroutineScope()
@@ -126,6 +126,7 @@ internal fun VideoVaultContent() {
     val picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(30)
     ) { uris ->
+        onPickerStateChanged(false)
         if (uris.isNotEmpty()) {
             scope.launch {
                 busy = true
@@ -171,7 +172,7 @@ internal fun VideoVaultContent() {
             color = Color(0xFF9A9AA8), fontSize = 12.sp, lineHeight = 18.sp)
         Spacer(Modifier.height(16.dp))
         Button(
-            onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
+            onClick = { onPickerStateChanged(true); picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
             enabled = !busy,
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFD700), contentColor = Color.Black),
             shape = RoundedCornerShape(16.dp),
