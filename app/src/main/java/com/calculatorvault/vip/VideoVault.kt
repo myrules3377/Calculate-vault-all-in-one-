@@ -54,9 +54,6 @@ internal class VideoVaultRepository(private val context: Context) {
     suspend fun listVideos(): List<VaultVideo> = withContext(Dispatchers.IO) {
         if (!vaultDirectory.exists()) return@withContext emptyList()
         if (!encryption.migrateDirectory(vaultDirectory)) return@withContext emptyList()
-        val storedFiles = vaultDirectory.listFiles() ?: return@withContext emptyList()
-        storedFiles.filter { it.isFile && encryption.isEncrypted(it) && !encryption.isChunked(it) }
-            .forEach { legacy -> encryption.migrateLegacyVideoToChunked(legacy) }
         vaultDirectory.listFiles()
             ?.filter { it.isFile && it.length() > 0L && encryption.isEncrypted(it) }
             ?.sortedByDescending { it.lastModified() }
@@ -92,6 +89,10 @@ internal class VideoVaultRepository(private val context: Context) {
 
     fun isChunked(video: VaultVideo): Boolean =
         video.file.parentFile == vaultDirectory && encryption.isChunked(video.file)
+
+    suspend fun migrateLegacyForPlayback(video: VaultVideo): Boolean = withContext(Dispatchers.IO) {
+        video.file.parentFile == vaultDirectory && encryption.migrateLegacyVideoToChunked(video.file)
+    }
 
     suspend fun decryptLegacyForPlayback(video: VaultVideo): File? = withContext(Dispatchers.IO) {
         if (video.file.parentFile != vaultDirectory || !encryption.isEncrypted(video.file)) null
@@ -159,6 +160,9 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
                 val player = ExoPlayer.Builder(context).build()
                 val mediaItem: MediaItem
                 val mediaSource: androidx.media3.exoplayer.source.MediaSource
+                if (!repository.isChunked(target)) {
+                    repository.migrateLegacyForPlayback(target)
+                }
                 if (repository.isChunked(target)) {
                     mediaItem = MediaItem.fromUri(Uri.parse("vault://${target.file.name}"))
                     val factory = ProgressiveMediaSource.Factory(
