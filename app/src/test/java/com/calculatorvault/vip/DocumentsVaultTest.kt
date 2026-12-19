@@ -32,7 +32,7 @@ class DocumentsVaultTest {
             "md", "markdown", "csv", "tsv", "html", "htm", "xml", "json",
             "epub", "mobi", "azw", "azw3", "zip", "rar", "7z", "tar", "gz",
             "jpg", "jpeg", "png", "gif", "webp", "bmp", "svg", "mp3", "wav",
-            "m4a", "aac", "ogg", "mp4", "mkv", "mov", "webm"
+            "m4a", "aac", "ogg", "flac", "opus", "wma", "mp4", "mkv", "mov", "webm"
         )
         extensions.forEach { extension ->
             assertTrue("$extension should have a MIME mapping",
