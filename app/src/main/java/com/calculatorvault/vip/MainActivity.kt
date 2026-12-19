@@ -495,7 +495,7 @@ private fun DetailContent(page: Page) {
             val secret = backupPassword.toCharArray()
             val result = try { backupManager.exportBackup(uri, secret) } finally { secret.fill('\u0000') }
             backupMessage = result.fold(
-                { "Encrypted backup created. $it vault item(s) included. Keep your password safe." },
+                { count -> settings.lastBackupAt = System.currentTimeMillis(); "Encrypted backup created. $count vault item(s) included. Keep your password safe." },
                 { "Backup failed: ${it.message ?: "unknown error"}" }
             )
             backupBusy = false
@@ -507,7 +507,7 @@ private fun DetailContent(page: Page) {
             val secret = backupPassword.toCharArray()
             val result = try { backupManager.restoreBackup(uri, secret) } finally { secret.fill('\u0000') }
             backupMessage = result.fold(
-                { "Restore successful. $it item(s) added. Existing vault items were kept." },
+                { count -> settings.lastRestoreAt = System.currentTimeMillis(); "Restore successful. $count item(s) added. Existing vault items were kept." },
                 { "Restore failed: ${it.message ?: "wrong password or damaged backup"}" }
             )
             backupBusy = false
@@ -603,6 +603,15 @@ private fun DetailContent(page: Page) {
                 modifier = Modifier.fillMaxWidth()
             ) { Text("RESTORE FROM BACKUP", color = Cyan) }
             Text(backupMessage, color = Cyan, fontSize = 11.sp, lineHeight = 17.sp)
+            Text(
+                if (settings.lastBackupAt > 0L) "Last successful backup: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(settings.lastBackupAt))}"
+                else "No successful backup has been created on this device yet.",
+                color = Muted, fontSize = 10.sp
+            )
+            if (backupReminder) {
+                Text("REMINDER: Keep a recent encrypted backup in a safe location before resetting or replacing this phone.",
+                    color = Gold, fontSize = 10.sp, lineHeight = 15.sp)
+            }
             Text("The archive is password-encrypted. Restore adds files to this vault and keeps existing files. Your PIN is not included; the destination device uses its own Android Keystore key.",
                 color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
         }
