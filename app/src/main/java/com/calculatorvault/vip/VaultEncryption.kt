@@ -1,0 +1,145 @@
+package com.calculatorvault.vip
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.CipherInputStream
+import javax.crypto.CipherOutputStream
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/**
+ * AES-256-GCM storage backed by a non-exportable Android Keystore key.
+ * File format: 4-byte magic, 12-byte IV, authenticated ciphertext + 16-byte tag.
+ */
+internal class VaultEncryption(private val context: Context) {
+    companion object {
+        private const val KEY_ALIAS = "calculator_vault_file_key_v1"
+        private val MAGIC = byteArrayOf(0x43, 0x56, 0x47, 0x31) // CVG1
+        private const val IV_LENGTH = 12
+        private const val TAG_BITS = 128
+    }
+
+    private fun key(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            ).setKeySize(256)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
+
+    fun isEncrypted(file: File): Boolean {
+        if (!file.isFile || file.length() < MAGIC.size + IV_LENGTH + 16) return false
+        return try {
+            FileInputStream(file).use { input ->
+                val header = ByteArray(MAGIC.size)
+                if (input.read(header) != header.size) false else header.contentEquals(MAGIC)
+            }
+        } catch (_: Exception) { false }
+    }
+
+    fun encrypt(input: InputStream, destination: File): Boolean {
+        val temp = File(destination.parentFile, destination.name + ".encrypting")
+        return try {
+            destination.parentFile?.let { if (!it.exists() && !it.mkdirs()) return false }
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, key())
+            FileOutputStream(temp).use { raw ->
+                raw.write(MAGIC)
+                raw.write(cipher.iv)
+                CipherOutputStream(raw, cipher).use { encrypted -> input.copyTo(encrypted) }
+            }
+            if (temp.length() <= MAGIC.size + IV_LENGTH + 16) {
+                temp.delete()
+                false
+            } else {
+                if (destination.exists() && !destination.delete()) {
+                    temp.delete()
+                    false
+                } else temp.renameTo(destination).also { if (!it) temp.delete() }
+            }
+        } catch (_: Exception) {
+            temp.delete()
+            false
+        }
+    }
+
+    fun decrypt(encryptedFile: File, destination: File): Boolean {
+        val temp = File(destination.parentFile, destination.name + ".decrypting")
+        return try {
+            FileInputStream(encryptedFile).use { raw ->
+                val header = ByteArray(MAGIC.size)
+                require(raw.read(header) == header.size && header.contentEquals(MAGIC)) { "Invalid vault file" }
+                val iv = ByteArray(IV_LENGTH)
+                require(raw.read(iv) == iv.size) { "Invalid vault header" }
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, iv))
+                destination.parentFile?.let { if (!it.exists() && !it.mkdirs()) return false }
+                FileOutputStream(temp).use { output ->
+                    CipherInputStream(raw, cipher).use { decrypted -> decrypted.copyTo(output) }
+                }
+            }
+            if (temp.length() == 0L) {
+                temp.delete()
+                false
+            } else {
+                if (destination.exists()) destination.delete()
+                temp.renameTo(destination).also { if (!it) temp.delete() }
+            }
+        } catch (_: Exception) {
+            temp.delete()
+            false
+        }
+    }
+
+    /** Encrypts legacy plaintext files in-place; keeps the original if conversion fails. */
+    fun migrateDirectory(directory: File): Boolean {
+        if (!directory.exists()) return true
+        val files = directory.listFiles() ?: return false
+        for (file in files) {
+            if (!file.isFile || file.name.endsWith(".encrypting") || file.name.endsWith(".decrypting")) continue
+            if (isEncrypted(file)) continue
+            val encrypted = File(directory, file.name + ".migration")
+            val success = FileInputStream(file).use { encrypt(it, encrypted) }
+            if (!success) {
+                encrypted.delete()
+                return false
+            }
+            val backup = File(directory, file.name + ".plaintext-backup")
+            if (!file.renameTo(backup)) {
+                encrypted.delete()
+                return false
+            }
+            if (!encrypted.renameTo(file)) {
+                backup.renameTo(file)
+                encrypted.delete()
+                return false
+            }
+            backup.delete()
+        }
+        return true
+    }
+
+    fun decryptToCache(file: File): File? {
+        val cache = File(context.cacheDir, "vault-preview")
+        val output = File(cache, file.name + ".clear")
+        if (!decrypt(file, output)) return null
+        return output
+    }
+}
