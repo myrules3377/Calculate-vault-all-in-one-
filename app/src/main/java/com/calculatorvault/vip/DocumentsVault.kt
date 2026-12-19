@@ -1,7 +1,10 @@
 package com.calculatorvault.vip
 
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import androidx.core.content.FileProvider
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -33,8 +36,9 @@ import java.util.UUID
 internal data class VaultDocument(val file: File)
 
 internal fun isSupportedDocumentMimeType(mimeType: String?): Boolean =
-    !mimeType.isNullOrBlank() && mimeType != "application/octet-stream" &&
-        (mimeType.startsWith("application/") || mimeType.startsWith("text/") || mimeType.startsWith("image/"))
+    !mimeType.isNullOrBlank() && (mimeType.startsWith("application/") ||
+        mimeType.startsWith("text/") || mimeType.startsWith("image/") ||
+        mimeType.startsWith("audio/") || mimeType.startsWith("video/"))
 
 internal class DocumentsVaultRepository(private val context: Context) {
     private val vaultDirectory = File(context.filesDir, "documents-vault")
@@ -73,8 +77,60 @@ internal class DocumentsVaultRepository(private val context: Context) {
         imported
     }
 
+    suspend fun decryptDocument(document: VaultDocument): File? = withContext(Dispatchers.IO) {
+        if (document.file.parentFile != vaultDirectory || !encryption.isEncrypted(document.file)) null
+        else encryption.decryptToCache(document.file)
+    }
+
     suspend fun deleteDocument(document: VaultDocument): Boolean = withContext(Dispatchers.IO) {
         document.file.parentFile == vaultDirectory && encryption.isEncrypted(document.file) && document.file.delete()
+    }
+}
+
+internal fun documentMimeType(fileName: String): String {
+    return when (fileName.substringAfterLast(".", "").lowercase()) {
+        "pdf" -> "application/pdf"
+        "doc" -> "application/msword"
+        "docx", "dotx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        "docm" -> "application/vnd.ms-word.document.macroEnabled.12"
+        "xls" -> "application/vnd.ms-excel"
+        "xlsx", "xlsm" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        "ppt" -> "application/vnd.ms-powerpoint"
+        "pptx", "ppsx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        "rtf" -> "application/rtf"
+        "odt" -> "application/vnd.oasis.opendocument.text"
+        "ods" -> "application/vnd.oasis.opendocument.spreadsheet"
+        "odp" -> "application/vnd.oasis.opendocument.presentation"
+        "txt", "log" -> "text/plain"
+        "md", "markdown" -> "text/markdown"
+        "csv" -> "text/csv"
+        "tsv" -> "text/tab-separated-values"
+        "html", "htm" -> "text/html"
+        "xml" -> "application/xml"
+        "json" -> "application/json"
+        "epub" -> "application/epub+zip"
+        "mobi", "azw", "azw3" -> "application/x-mobipocket-ebook"
+        "zip" -> "application/zip"
+        "rar" -> "application/vnd.rar"
+        "7z" -> "application/x-7z-compressed"
+        "tar" -> "application/x-tar"
+        "gz" -> "application/gzip"
+        "jpg", "jpeg" -> "image/jpeg"
+        "png" -> "image/png"
+        "gif" -> "image/gif"
+        "webp" -> "image/webp"
+        "bmp" -> "image/bmp"
+        "svg" -> "image/svg+xml"
+        "mp3" -> "audio/mpeg"
+        "wav" -> "audio/wav"
+        "m4a" -> "audio/mp4"
+        "aac" -> "audio/aac"
+        "ogg" -> "audio/ogg"
+        "mp4" -> "video/mp4"
+        "mkv" -> "video/x-matroska"
+        "mov" -> "video/quicktime"
+        "webm" -> "video/webm"
+        else -> "application/octet-stream"
     }
 }
 
@@ -118,7 +174,7 @@ internal fun DocumentsVaultContent() {
         Text("Your important files, organized.", color = Color.White, fontSize = 21.sp,
             fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
-        Text("Choose files using Android's system document picker. No broad storage permission is requested.",
+        Text("PDF, Word, Excel, PowerPoint, text, archives, images and media files. Compatible Android viewer required.",
             color = Color(0xFF9A9AA8), fontSize = 12.sp, lineHeight = 18.sp)
         Spacer(Modifier.height(16.dp))
         Button(
@@ -158,7 +214,33 @@ internal fun DocumentsVaultContent() {
                 Row(
                     Modifier.fillMaxWidth().padding(bottom = 9.dp).clip(RoundedCornerShape(17.dp))
                         .background(Color(0xFF0D0D12)).border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(17.dp))
-                        .padding(12.dp),
+                        .clickable {
+                        scope.launch {
+                            busy = true
+                            val displayName = document.file.name.substringAfter('_', document.file.name)
+                            val clearFile = repository.decryptDocument(document)
+                            if (clearFile == null) {
+                                message = "Could not decrypt this document. The file may be damaged."
+                            } else {
+                                try {
+                                    val contentUri = FileProvider.getUriForFile(
+                                        context, context.packageName + ".fileprovider", clearFile
+                                    )
+                                    val viewIntent = Intent(Intent.ACTION_VIEW)
+                                        .setDataAndType(contentUri, documentMimeType(displayName))
+                                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    context.startActivity(Intent.createChooser(viewIntent, "Open document with"))
+                                    message = "Opening $displayName..."
+                                } catch (_: ActivityNotFoundException) {
+                                    message = "No compatible viewer app is installed for this format."
+                                } catch (e: Exception) {
+                                    message = "Could not open file: ${e.message ?: "unknown error"}"
+                                }
+                            }
+                            busy = false
+                        }
+                    }
+                    .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(Icons.Rounded.Description, null, tint = Color(0xFFFFD700), modifier = Modifier.size(34.dp))
@@ -168,6 +250,7 @@ internal fun DocumentsVaultContent() {
                             fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                             overflow = TextOverflow.Ellipsis)
                         Text(formatDocumentSize(document.file.length()), color = Color(0xFF9A9AA8), fontSize = 9.sp)
+                        Text("TAP TO OPEN", color = Color(0xFF00E5FF), fontSize = 8.sp)
                     }
                     IconButton(onClick = {
                         scope.launch {
