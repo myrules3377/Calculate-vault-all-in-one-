@@ -6,8 +6,10 @@ package com.calculatorvault.vip
  * screen always returns to the calculator, while a successful unlock
  * creates a fresh Calculator -> Home history.
  */
-internal class VaultNavigationHistory {
-    private val routes = mutableListOf(Page.CALCULATOR)
+internal class VaultNavigationHistory(initialRoutes: List<Page> = listOf(Page.CALCULATOR)) {
+    private val routes = mutableListOf<Page>().apply {
+        addAll(initialRoutes.filter { it != Page.PIN }.ifEmpty { listOf(Page.CALCULATOR) })
+    }
 
     val current: Page
         get() = routes.last()
