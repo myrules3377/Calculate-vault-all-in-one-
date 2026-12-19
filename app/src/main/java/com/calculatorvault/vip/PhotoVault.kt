@@ -209,24 +209,24 @@ internal fun PhotoVaultContent() {
             color = Color(0xFF9A9AA8), fontSize = 10.sp, lineHeight = 15.sp)
     }
     openedPhoto?.let { photo ->
+        val preview = thumbnails[photo.file.absolutePath]
         val fullBitmap by produceState<Bitmap?>(initialValue = null, key1 = photo.file.absolutePath) {
             value = try { repository.loadPreview(photo, fullSize = true) } catch (_: Exception) { null }
         }
         Dialog(onDismissRequest = { openedPhoto = null }) {
-            Box(
-                Modifier.fillMaxSize().background(Color.Black),
-                contentAlignment = Alignment.Center
-            ) {
-                if (fullBitmap != null) {
-                    Image(fullBitmap!!.asImageBitmap(), contentDescription = "Opened private photo",
+            Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+                val visibleBitmap = fullBitmap ?: preview
+                if (visibleBitmap != null) {
+                    Image(visibleBitmap.asImageBitmap(), contentDescription = "Opened private photo",
                         modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-                } else {
-                    CircularProgressIndicator(color = Color(0xFFFFD700))
                 }
-                TextButton(
-                    onClick = { openedPhoto = null },
-                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
-                ) { Text("CLOSE", color = Color(0xFFFFD700), fontWeight = FontWeight.Bold) }
+                if (fullBitmap == null) {
+                    CircularProgressIndicator(color = Color(0xFFFFD700), modifier = Modifier.align(Alignment.Center))
+                }
+                TextButton(onClick = { openedPhoto = null },
+                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)) {
+                    Text("CLOSE", color = Color(0xFFFFD700), fontWeight = FontWeight.Bold)
+                }
             }
         }
     }
