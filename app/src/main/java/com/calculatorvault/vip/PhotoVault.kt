@@ -62,7 +62,7 @@ internal fun calculatePhotoSampleSize(width: Int, height: Int, maxDimension: Int
 internal class PhotoVaultRepository(private val context: Context) {
     private val vaultDirectory = File(context.filesDir, "photo-vault")
     private val encryption = VaultEncryption(context)
-    private val previewSlots = Semaphore(2)
+    private val previewSlots = Semaphore(1)
 
     suspend fun listPhotos(): List<VaultPhoto> = withContext(Dispatchers.IO) {
         if (!vaultDirectory.exists()) return@withContext emptyList()
