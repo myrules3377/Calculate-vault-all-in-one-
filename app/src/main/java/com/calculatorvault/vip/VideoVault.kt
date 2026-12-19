@@ -121,8 +121,14 @@ internal fun VideoVaultContent() {
 
     LaunchedEffect(repository) { refresh() }
     LaunchedEffect(selected?.file?.absolutePath) {
+        activeVideoView?.stopPlayback()
+        activeVideoView = null
         playbackFile?.delete()
+        playbackFile = null
         playbackFile = selected?.let { repository.decryptForPlayback(it) }
+        if (selected != null && playbackFile == null) {
+            message = "Video could not be decrypted. The vault file may be damaged or the security key is unavailable."
+        }
     }
     DisposableEffect(Unit) {
         onDispose {
