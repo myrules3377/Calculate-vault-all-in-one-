@@ -92,7 +92,7 @@ private fun VaultApp() {
             }
             "%" -> {
                 if (expression.lastOrNull()?.isDigit() == true || expression.endsWith(".")) expression += "%"
-                output = expression
+                output = calculate(expression)?.takeIf { it != expression } ?: ""
             }
             "±" -> {
                 val start = expression.indexOfLast { it in "+−×÷" } + 1
@@ -103,24 +103,24 @@ private fun VaultApp() {
                     token.isEmpty() || token == "0" -> expression.substring(0, start) + "-" + token
                     else -> expression
                 }
-                output = expression
+                output = calculate(expression)?.takeIf { it != expression } ?: ""
             }
             "." -> {
                 val start = expression.indexOfLast { it in "+−×÷" } + 1
                 if (!expression.substring(start).contains(".")) {
                     expression = if (expression.lastOrNull()?.isDigit() == true) expression + "." else expression + "0."
                 }
-                output = expression
+                output = calculate(expression)?.takeIf { it != expression } ?: ""
             }
             in operators -> {
                 expression = if (expression.lastOrNull()?.toString() in operators) {
                     expression.dropLast(1) + value
                 } else expression + value
-                output = expression
+                output = calculate(expression)?.takeIf { it != expression } ?: ""
             }
             else -> {
                 expression = if (expression == "0" || output == "Error") value else expression + value
-                output = expression
+                output = calculate(expression)?.takeIf { it != expression } ?: ""
             }
         }
     }
