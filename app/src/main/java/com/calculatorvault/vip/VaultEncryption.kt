@@ -66,11 +66,16 @@ internal class VaultEncryption(
     }
 
     fun isEncrypted(file: File): Boolean {
-        if (!file.isFile || file.length() < MAGIC.size + IV_LENGTH + 16) return false
+        if (!file.isFile || file.length() < MAGIC.size) return false
         return try {
             FileInputStream(file).use { input ->
                 val header = ByteArray(MAGIC.size)
-                if (!readFully(input, header)) false else header.contentEquals(MAGIC) || header.contentEquals(CHUNK_MAGIC)
+                if (!readFully(input, header)) false
+                else when {
+                    header.contentEquals(MAGIC) -> file.length() >= MAGIC.size + IV_LENGTH + 16
+                    header.contentEquals(CHUNK_MAGIC) -> file.length() >= CHUNK_HEADER_SIZE
+                    else -> false
+                }
             }
         } catch (_: Exception) { false }
     }
