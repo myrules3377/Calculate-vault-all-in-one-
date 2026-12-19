@@ -77,7 +77,7 @@ internal class VideoVaultRepository(private val context: Context) {
             try {
                 val input = context.contentResolver.openInputStream(uri) ?: return@forEach
                 input.use { source ->
-                    if (encryption.encryptChunked(source, destination)) imported++ else destination.delete()
+                    if (encryption.copyUnencrypted(source, destination)) imported++ else destination.delete()
                 }
             } catch (_: Exception) {
                 destination.delete()
@@ -114,7 +114,9 @@ internal class VideoVaultRepository(private val context: Context) {
         video.file.parentFile == vaultDirectory && encryption.isChunked(video.file)
 
     suspend fun migrateLegacyForPlayback(video: VaultVideo): Boolean = withContext(Dispatchers.IO) {
-        video.file.parentFile == vaultDirectory && encryption.migrateLegacyVideoToChunked(video.file)
+        // New vault files are plain. Legacy encrypted files are handled by the
+        // backward-compatible decrypt-to-cache path instead of re-encryption.
+        false
     }
 
     suspend fun decryptLegacyForPlayback(video: VaultVideo): File? = withContext(Dispatchers.IO) {
