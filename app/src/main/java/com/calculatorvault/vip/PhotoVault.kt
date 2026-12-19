@@ -3,7 +3,10 @@ package com.calculatorvault.vip
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.os.Build
 import android.net.Uri
+import android.util.LruCache
 import android.webkit.MimeTypeMap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -64,6 +67,14 @@ internal class PhotoVaultRepository(private val context: Context) {
     private val vaultDirectory = File(context.filesDir, "photo-vault")
     private val encryption = VaultEncryption(context)
     private val previewLocks = ConcurrentHashMap<String, Mutex>()
+    // Keep small decoded previews in memory so reopening/scrolling does not decrypt
+    // and decode the same encrypted photo repeatedly.
+    private val decodedPreviews = object : LruCache<String, Bitmap>(
+        (Runtime.getRuntime().maxMemory() / 1024L / 8L).toInt().coerceIn(4 * 1024, 24 * 1024)
+    ) {
+        override fun sizeOf(key: String, value: Bitmap): Int =
+            (value.allocationByteCount / 1024).coerceAtLeast(1)
+    }
 
     suspend fun listPhotos(): List<VaultPhoto> = withContext(Dispatchers.IO) {
         if (!vaultDirectory.exists()) return@withContext emptyList()
@@ -101,18 +112,39 @@ internal class PhotoVaultRepository(private val context: Context) {
     }
 
     suspend fun loadPreview(photo: VaultPhoto, fullSize: Boolean = false): Bitmap? = withContext(Dispatchers.IO) {
+        if (photo.file.parentFile != vaultDirectory || !encryption.isEncrypted(photo.file)) return@withContext null
+        val maxDimension = if (fullSize) 2560 else 640
+        val cacheKey = "${photo.file.absolutePath}:${photo.file.length()}:${photo.file.lastModified()}:$maxDimension"
+        decodedPreviews.get(cacheKey)?.let { return@withContext it }
         val lock = previewLocks.getOrPut(photo.file.absolutePath) { Mutex() }
         lock.withLock {
+            decodedPreviews.get(cacheKey)?.let { return@withLock it }
             val clearFile = encryption.decryptToCache(photo.file) ?: return@withLock null
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(clearFile.absolutePath, bounds)
-            val maxDimension = if (fullSize) 2560 else 640
+            val sample = calculatePhotoSampleSize(bounds.outWidth, bounds.outHeight, maxDimension)
             val options = BitmapFactory.Options().apply {
-                inSampleSize = calculatePhotoSampleSize(bounds.outWidth, bounds.outHeight, maxDimension)
+                inSampleSize = sample
                 inPreferredConfig = if (fullSize) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
                 inScaled = false
             }
-            BitmapFactory.decodeFile(clearFile.absolutePath, options)
+            var bitmap = BitmapFactory.decodeFile(clearFile.absolutePath, options)
+            // ImageDecoder handles modern formats (including HEIF/AVIF where supported)
+            // when BitmapFactory cannot decode them on newer Android versions.
+            if (bitmap == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                bitmap = runCatching {
+                    val source = ImageDecoder.createSource(clearFile)
+                    ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                        val width = info.size.width
+                        val height = info.size.height
+                        val scale = maxOf(1, kotlin.math.ceil(maxOf(width, height).toDouble() / maxDimension).toInt())
+                        decoder.setTargetSize((width / scale).coerceAtLeast(1), (height / scale).coerceAtLeast(1))
+                        decoder.isMutableRequired = false
+                    }
+                }.getOrNull()
+            }
+            if (bitmap != null) decodedPreviews.put(cacheKey, bitmap)
+            bitmap
         }
     }
 
