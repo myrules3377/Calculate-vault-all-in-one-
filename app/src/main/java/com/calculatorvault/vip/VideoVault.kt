@@ -264,16 +264,15 @@ internal fun VideoVaultContent() {
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
         ) {
             DisposableEffect(Unit) {
-                val window = (context as? android.app.Activity)?.window
-                val decor = window?.decorView
-                val oldFlags = decor?.systemUiVisibility ?: 0
-                decor?.systemUiVisibility = (View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                val decor = androidx.compose.ui.platform.LocalView.current.rootView
+                val oldFlags = decor.systemUiVisibility
+                decor.systemUiVisibility = (View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
                     or View.SYSTEM_UI_FLAG_FULLSCREEN
                     or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                     or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                     or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
                     or View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
-                onDispose { decor?.systemUiVisibility = oldFlags }
+                onDispose { decor.systemUiVisibility = oldFlags }
             }
             Box(Modifier.fillMaxSize().background(Color.Black)) {
                 if (playbackFile != null) {
