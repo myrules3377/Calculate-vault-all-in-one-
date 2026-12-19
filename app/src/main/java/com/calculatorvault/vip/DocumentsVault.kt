@@ -147,7 +147,7 @@ private fun queryDocumentName(context: Context, uri: Uri): String {
 }
 
 @Composable
-internal fun DocumentsVaultContent() {
+internal fun DocumentsVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
     val context = LocalContext.current
     val repository = remember(context) { DocumentsVaultRepository(context) }
     val scope = rememberCoroutineScope()
@@ -181,7 +181,7 @@ internal fun DocumentsVaultContent() {
             color = Color(0xFF9A9AA8), fontSize = 12.sp, lineHeight = 18.sp)
         Spacer(Modifier.height(16.dp))
         Button(
-            onClick = { picker.launch(arrayOf("*/*")) },
+            onClick = { onPickerStateChanged(true); picker.launch(arrayOf("*/*")) },
             enabled = !busy,
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFD700), contentColor = Color.Black),
             shape = RoundedCornerShape(16.dp),
