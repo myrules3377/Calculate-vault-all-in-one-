@@ -158,6 +158,7 @@ internal fun DocumentsVaultContent(onPickerStateChanged: (Boolean) -> Unit = {})
     fun refresh() { scope.launch { documents = repository.listDocuments() } }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        onPickerStateChanged(false)
         if (uris.isNotEmpty()) scope.launch {
             busy = true
             val count = repository.importDocuments(uris)
