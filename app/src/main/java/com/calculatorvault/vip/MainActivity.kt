@@ -487,8 +487,14 @@ private fun DetailContent(page: Page) {
     var backupPassword by remember { mutableStateOf("") }
     var backupBusy by remember { mutableStateOf(false) }
     var backupMessage by remember { mutableStateOf("Backup your vault before changing or resetting your phone.") }
+    var pendingRestoreUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var restoreFolders by remember { mutableStateOf(emptyList<java.io.File>()) }
     val backupManager = remember(context) { VaultBackupManager(context) }
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(page) {
+        if (page == Page.RECOVERY) restoreFolders = backupManager.listRestoreFolders()
+    }
     val exportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) scope.launch {
             backupBusy = true
@@ -503,12 +509,25 @@ private fun DetailContent(page: Page) {
         }
     }
     val restorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
+        if (uri != null) {
+            pendingRestoreUri = uri
+            backupMessage = "Backup selected. Enter its password, then tap SAVE TO YOUR APP."
+        }
+    }
+
+    fun saveRestoreToApp() {
+        val source = pendingRestoreUri ?: return
+        scope.launch {
             backupBusy = true
             val secret = backupPassword.toCharArray()
-            val result = try { backupManager.restoreBackup(uri, secret) } finally { secret.fill('\u0000') }
+            val result = try { backupManager.restoreBackup(source, secret) } finally { secret.fill('\\u0000') }
             backupMessage = result.fold(
-                { count -> settings.lastRestoreAt = System.currentTimeMillis(); "Restore successful. $count item(s) added. Existing vault items were kept." },
+                { count ->
+                    settings.lastRestoreAt = System.currentTimeMillis()
+                    restoreFolders = backupManager.listRestoreFolders()
+                    pendingRestoreUri = null
+                    "Restore saved inside this app. $count file(s) added to a dated folder."
+                },
                 { "Restore failed: ${it.message ?: "wrong password or damaged backup"}" }
             )
             backupPassword = ""
@@ -601,10 +620,36 @@ private fun DetailContent(page: Page) {
             ) { Text(if (backupBusy) "PLEASE WAIT..." else "CREATE ENCRYPTED BACKUP") }
             OutlinedButton(
                 onClick = { restorePicker.launch(arrayOf("application/octet-stream", "*/*")) },
-                enabled = !backupBusy && backupPassword.length >= 10,
+                enabled = !backupBusy,
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("RESTORE FROM BACKUP", color = Cyan) }
+            ) { Text(if (pendingRestoreUri == null) "SELECT BACKUP FILE" else "CHANGE BACKUP FILE", color = Cyan) }
+            Button(
+                onClick = { saveRestoreToApp() },
+                enabled = !backupBusy && backupPassword.length >= 10 && pendingRestoreUri != null,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Void)
+            ) { Text(if (backupBusy) "SAVING..." else "SAVE TO YOUR APP") }
+            if (pendingRestoreUri != null) {
+                Text("Backup file selected. Password required to save it into this app.",
+                    color = Cyan, fontSize = 10.sp)
+            }
             Text(backupMessage, color = Cyan, fontSize = 11.sp, lineHeight = 17.sp)
+            Spacer(Modifier.height(12.dp))
+            Text("RESTORE FOLDERS IN THIS APP", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            if (restoreFolders.isEmpty()) {
+                Text("No restore folders yet. Restored files will appear here by date and time.",
+                    color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+            } else {
+                restoreFolders.forEach { folder ->
+                    val categories = folder.listFiles()?.filter { it.isDirectory }?.map { it.name }?.joinToString(" • ").orEmpty()
+                    Column(Modifier.fillMaxWidth().padding(top = 7.dp).clip(RoundedCornerShape(14.dp))
+                        .background(Card).border(1.dp, Hairline, RoundedCornerShape(14.dp)).padding(12.dp)) {
+                        Text(folder.name.replace('_', ' '), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Text(if (categories.isBlank()) "Empty restore folder" else categories,
+                            color = Cyan, fontSize = 9.sp)
+                    }
+                }
+            }
             Text(
                 if (settings.lastBackupAt > 0L) "Last successful backup: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(settings.lastBackupAt))}"
                 else "No successful backup has been created on this device yet.",
@@ -614,7 +659,7 @@ private fun DetailContent(page: Page) {
                 Text("REMINDER: Keep a recent encrypted backup in a safe location before resetting or replacing this phone.",
                     color = Gold, fontSize = 10.sp, lineHeight = 15.sp)
             }
-            Text("The archive is password-encrypted. Restore adds files to this vault and keeps existing files. Your PIN is not included; the destination device uses its own Android Keystore key.",
+            Text("The archive is password-encrypted. Restore creates a dated folder inside this app and keeps existing vault files untouched. Your PIN is not included; the destination device uses its own Android Keystore key.",
                 color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
         }
         Page.SETTINGS -> {
