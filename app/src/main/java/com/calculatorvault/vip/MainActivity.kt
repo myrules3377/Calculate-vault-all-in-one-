@@ -91,6 +91,7 @@ private fun VaultApp() {
     LaunchedEffect(Unit) { VaultEncryption(context).clearPreviewCache() }
 
     fun resetToCalculator() {
+        VaultEncryption(context).clearPreviewCache()
         page = navigation.reset()
         pin = ""
         firstPin = ""
@@ -104,6 +105,7 @@ private fun VaultApp() {
     fun goBack() {
         page = if (page == Page.PIN) navigation.reset() else navigation.back()
         if (page == Page.CALCULATOR) {
+            VaultEncryption(context).clearPreviewCache()
             pin = ""
             firstPin = ""
             pinMessage = ""
