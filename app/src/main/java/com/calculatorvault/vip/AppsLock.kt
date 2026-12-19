@@ -3,7 +3,6 @@ package com.calculatorvault.vip
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.widget.Toast
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -92,7 +91,7 @@ internal fun AppsLockContent() {
         Text("Manage your app list.", color = Color.White, fontSize = 21.sp,
             fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(7.dp))
-        Text("Choose launchable apps for your personal protection list. Your choices stay on this device.",
+        Text("Tap an app to add or remove it from your local list. This cannot hide the app from Android's launcher.",
             color = Color(0xFF9A9AA8), fontSize = 12.sp, lineHeight = 18.sp)
         Spacer(Modifier.height(14.dp))
         Column(
@@ -128,11 +127,15 @@ internal fun AppsLockContent() {
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                             .clickable {
-                                val launchIntent = context.packageManager.getLaunchIntentForPackage(app.packageName)
-                                if (launchIntent != null) {
-                                    try { context.startActivity(launchIntent) }
-                                    catch (_: Exception) { Toast.makeText(context, "App could not be opened.", Toast.LENGTH_SHORT).show() }
-                                } else Toast.makeText(context, "No launch screen is available for this app.", Toast.LENGTH_SHORT).show()
+                                val updated = updateSelectedPackages(
+                                    selected, app.packageName, app.packageName !in selected
+                                )
+                                if (preferences.saveSelectedPackages(updated)) {
+                                    selected = updated
+                                    message = "Selection list saved. Android has not hidden or disabled this app."
+                                } else {
+                                    message = "Could not save your selection. Try again."
+                                }
                             }
                             .background(Color(0xFF0D0D12))
                             .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(14.dp))
