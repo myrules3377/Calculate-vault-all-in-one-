@@ -6,11 +6,17 @@ import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.os.Build
 import android.net.Uri
+import android.app.Activity
+import android.content.IntentSender
+import android.os.Build
+import android.provider.DocumentsContract
+import android.provider.MediaStore
 import android.util.LruCache
 import android.webkit.MimeTypeMap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.IntentSenderRequest
 import androidx.compose.foundation.Image
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.window.Dialog
@@ -48,6 +54,21 @@ import java.io.File
 import java.util.UUID
 
 internal data class VaultPhoto(val file: File)
+
+internal fun buildHideOriginalsRequest(context: Context, sourceUris: List<Uri>): Pair<IntentSender?, Int> {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || sourceUris.isEmpty()) return null to sourceUris.size
+    val mediaUris = sourceUris.mapNotNull { uri ->
+        runCatching {
+            if (uri.authority == MediaStore.AUTHORITY) uri
+            else DocumentsContract.getMediaUri(context, uri)
+        }.getOrNull()
+    }.distinct()
+    if (mediaUris.isEmpty()) return null to sourceUris.size
+    return runCatching {
+        MediaStore.createDeleteRequest(context.contentResolver, mediaUris).intentSender to (sourceUris.size - mediaUris.size)
+    }.getOrElse { null to sourceUris.size }
+}
+
 
 internal fun isSupportedPhotoMimeType(mimeType: String?): Boolean =
     mimeType?.startsWith("image/", ignoreCase = true) == true
@@ -163,14 +184,27 @@ internal fun PhotoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
     var busy by remember { mutableStateOf(false) }
     var openedPhoto by remember { mutableStateOf<VaultPhoto?>(null) }
     var openedPreview by remember { mutableStateOf<Bitmap?>(null) }
-    var message by remember { mutableStateOf("Photos are stored in this app's private files area.") }
+    var message by remember { mutableStateOf("Photos are copied into private app storage. You can separately approve hiding the originals from Gallery.") }
+    var pendingHideUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var confirmHideOriginals by remember { mutableStateOf(false) }
 
     fun refresh() {
         scope.launch { photos = repository.listPhotos() }
     }
 
+    val hideOriginalsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        message = if (result.resultCode == Activity.RESULT_OK) {
+            "Original gallery items were removed with Android approval. Your private vault copies remain."
+        } else {
+            "Hide was cancelled. Original photos remain in Gallery; vault copies are still available."
+        }
+        pendingHideUris = emptyList()
+    }
+
     val picker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickMultipleVisualMedia(50)
+        contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
         onPickerStateChanged(false)
         if (uris.isNotEmpty()) {
@@ -180,6 +214,12 @@ internal fun PhotoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
                 photos = repository.listPhotos()
                 message = if (count > 0) "$count photo(s) imported into this vault."
                     else "No supported photos were imported. Please try image files."
+                if (count == uris.size) {
+                    pendingHideUris = uris
+                    confirmHideOriginals = true
+                } else if (count > 0) {
+                    message += " Originals were not hidden because some imports failed."
+                }
                 busy = false
             }
         }
@@ -198,7 +238,7 @@ internal fun PhotoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
             color = Color(0xFF9A9AA8), fontSize = 12.sp, lineHeight = 18.sp)
         Spacer(Modifier.height(16.dp))
         Button(
-            onClick = { onPickerStateChanged(true); picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            onClick = { onPickerStateChanged(true); picker.launch(arrayOf("image/*")) },
             enabled = !busy,
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFD700), contentColor = Color.Black),
             shape = RoundedCornerShape(16.dp),
@@ -260,6 +300,30 @@ internal fun PhotoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
         Text("Photos are stored unencrypted in this app's private storage. Anyone with access to the unlocked app or a compromised/rooted device may access them. Uninstalling the app can delete these copies.",
             color = Color(0xFF9A9AA8), fontSize = 10.sp, lineHeight = 15.sp)
     }
+    if (confirmHideOriginals) {
+        AlertDialog(
+            onDismissRequest = { confirmHideOriginals = false; pendingHideUris = emptyList() },
+            title = { Text("Hide originals from Gallery?") },
+            text = { Text("The app has copied every selected photo into its private vault. If you continue, Android will show a system approval screen to remove the original gallery items. The vault copies will remain. If you cancel, originals stay in Gallery.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmHideOriginals = false
+                    val request = buildHideOriginalsRequest(context, pendingHideUris)
+                    val sender = request.first
+                    if (sender == null) {
+                        message = "Android could not provide a Gallery-hide approval for these selected files. Originals were kept unchanged."
+                        pendingHideUris = emptyList()
+                    } else {
+                        hideOriginalsLauncher.launch(IntentSenderRequest.Builder(sender).build())
+                    }
+                }) { Text("CONTINUE TO ANDROID APPROVAL", color = Color(0xFFFFD700)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmHideOriginals = false; pendingHideUris = emptyList(); message = "Original photos were kept in Gallery." }) { Text("KEEP ORIGINALS") }
+            }
+        )
+    }
+
     openedPhoto?.let { photo ->
         // Show the already-decoded grid thumbnail immediately. Load a sharper image
         // in the background and replace it only when decoding has actually succeeded.
