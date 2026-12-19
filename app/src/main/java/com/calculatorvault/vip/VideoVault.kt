@@ -4,11 +4,13 @@ import android.content.Context
 import android.app.Activity
 import android.content.pm.ActivityInfo
 import android.net.Uri
+import android.app.Activity
 import android.provider.DocumentsContract
 import android.view.View
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.IntentSenderRequest
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -141,7 +143,9 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
     var videos by remember { mutableStateOf(emptyList<VaultVideo>()) }
     var selected by remember { mutableStateOf<VaultVideo?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf("Videos are copied into this app's private files area.") }
+    var message by remember { mutableStateOf("Videos are copied into private app storage. You can separately approve hiding the originals from Gallery.") }
+    var pendingHideUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var confirmHideOriginals by remember { mutableStateOf(false) }
     var activePlayer by remember { mutableStateOf<ExoPlayer?>(null) }
     var playbackReady by remember { mutableStateOf(false) }
     var buffering by remember { mutableStateOf(false) }
@@ -188,8 +192,19 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
             }
         }
     }
+    val hideOriginalsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        message = if (result.resultCode == Activity.RESULT_OK) {
+            "Original gallery items were removed with Android approval. Your private vault copies remain."
+        } else {
+            "Hide was cancelled. Original videos remain in Gallery; vault copies are still available."
+        }
+        pendingHideUris = emptyList()
+    }
+
     val picker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickMultipleVisualMedia(30)
+        contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
         onPickerStateChanged(false)
         if (uris.isNotEmpty()) {
@@ -199,6 +214,12 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
                 videos = repository.listVideos()
                 message = if (count > 0) "$count video(s) imported into this vault."
                     else "No supported videos were imported. Please try video files."
+                if (count == uris.size) {
+                    pendingHideUris = uris
+                    confirmHideOriginals = true
+                } else if (count > 0) {
+                    message += " Originals were not hidden because some imports failed."
+                }
                 busy = false
             }
         }
@@ -279,6 +300,30 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
         }
     }
 
+    if (confirmHideOriginals) {
+        AlertDialog(
+            onDismissRequest = { confirmHideOriginals = false; pendingHideUris = emptyList() },
+            title = { Text("Hide originals from Gallery?") },
+            text = { Text("The app has copied every selected video into its private vault. If you continue, Android will show a system approval screen to remove the original gallery items. The vault copies will remain. If you cancel, originals stay in Gallery.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmHideOriginals = false
+                    val request = buildHideOriginalsRequest(context, pendingHideUris)
+                    val sender = request.first
+                    if (sender == null) {
+                        message = "Android could not provide a Gallery-hide approval for these selected files. Originals were kept unchanged."
+                        pendingHideUris = emptyList()
+                    } else {
+                        hideOriginalsLauncher.launch(IntentSenderRequest.Builder(sender).build())
+                    }
+                }) { Text("CONTINUE TO ANDROID APPROVAL", color = Color(0xFFFFD700)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmHideOriginals = false; pendingHideUris = emptyList(); message = "Original videos were kept in Gallery." }) { Text("KEEP ORIGINALS") }
+            }
+        )
+    }
+
     Column(Modifier.fillMaxWidth()) {
         Text("PRIVATE VIDEO LIBRARY", color = Color(0xFFFFD700), fontSize = 10.sp,
             fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
@@ -290,7 +335,7 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
             color = Color(0xFF9A9AA8), fontSize = 12.sp, lineHeight = 18.sp)
         Spacer(Modifier.height(16.dp))
         Button(
-            onClick = { onPickerStateChanged(true); picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
+            onClick = { onPickerStateChanged(true); picker.launch(arrayOf("video/*")) },
             enabled = !busy && !exporting,
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFD700), contentColor = Color.Black),
             shape = RoundedCornerShape(16.dp),
