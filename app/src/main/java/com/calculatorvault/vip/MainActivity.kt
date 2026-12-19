@@ -10,6 +10,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -126,7 +128,7 @@ private fun VaultApp() {
 
 @Composable
 private fun CalculatorPage(expression: String, output: String, last: String?, onKey: (String) -> Unit, onVault: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(Void).padding(horizontal = 22.dp, vertical = 16.dp), verticalArrangement = Arrangement.SpaceBetween) {
+    Column(Modifier.fillMaxSize().background(Void).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 16.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column {
                 Text("CALCULATOR", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
@@ -136,11 +138,13 @@ private fun CalculatorPage(expression: String, output: String, last: String?, on
                 Icon(Icons.Rounded.Lock, "Open private access", tint = Gold)
             }
         }
+        Spacer(Modifier.height(30.dp))
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
             Text(expression, color = Muted, fontSize = 27.sp, textAlign = TextAlign.End)
             Text(output, color = Color.White, fontSize = 48.sp, fontWeight = FontWeight.Light, maxLines = 1)
             if (last != null) Text("LAST  •  $last", color = Muted, fontSize = 10.sp, maxLines = 1)
         }
+        Spacer(Modifier.height(24.dp))
         val keys = listOf(
             listOf("AC", "DEL", "%", "÷"), listOf("7", "8", "9", "×"),
             listOf("4", "5", "6", "−"), listOf("1", "2", "3", "+"),
@@ -163,13 +167,15 @@ private fun CalculatorPage(expression: String, output: String, last: String?, on
                 }
             }
         }
+        Spacer(Modifier.height(18.dp))
         Text("PRIVATE ACCESS  •  TAP THE LOCK", color = Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
     }
 }
 
 @Composable
 private fun PinPage(pin: String, add: (String) -> Unit, delete: () -> Unit, back: () -> Unit, unlock: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(Void).padding(26.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+    Column(Modifier.fillMaxSize().background(Void).padding(26.dp).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+        Spacer(Modifier.height(20.dp))
         Box(Modifier.size(74.dp).clip(RoundedCornerShape(24.dp)).background(Card).border(1.dp, Gold.copy(.4f), RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.Lock, null, tint = Gold, modifier = Modifier.size(32.dp))
         }
@@ -233,7 +239,7 @@ Your space.", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bol
             LazyVerticalGrid(columns = GridCells.Fixed(2), verticalArrangement = Arrangement.spacedBy(11.dp), horizontalArrangement = Arrangement.spacedBy(11.dp)) {
                 items(features) { feature -> FeatureCard(feature) { navigate(feature.page) } }
             }
-        } else DetailContent(page)
+        } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { DetailContent(page) }
     }
 }
 
