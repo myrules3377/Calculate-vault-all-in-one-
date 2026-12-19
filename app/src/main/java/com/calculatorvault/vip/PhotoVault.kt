@@ -96,7 +96,7 @@ internal class PhotoVaultRepository(private val context: Context) {
     }
 
     suspend fun deletePhoto(photo: VaultPhoto): Boolean = withContext(Dispatchers.IO) {
-        photo.file.parentFile == vaultDirectory && encryption.isEncrypted(photo.file) && photo.file.delete()
+        photo.file.parentFile == vaultDirectory && encryption.isEncrypted(photo.file) && VaultRecycleBin(context).moveToTrash("photos", photo.file)
     }
 
     suspend fun loadPreview(photo: VaultPhoto, fullSize: Boolean = false): Bitmap? = withContext(Dispatchers.IO) {
