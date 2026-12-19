@@ -44,6 +44,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
@@ -150,6 +151,8 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
     var showPlayerControls by remember { mutableStateOf(true) }
     var aspectMode by remember { mutableStateOf("FIT") }
     var forcedOrientation by remember { mutableStateOf(false) }
+    var playbackPosition by remember { mutableLongStateOf(0L) }
+    var playbackDuration by remember { mutableLongStateOf(0L) }
 
     fun refresh() {
         scope.launch {
@@ -202,6 +205,16 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
     }
 
     LaunchedEffect(repository) { refresh() }
+    LaunchedEffect(activePlayer) {
+        while (activePlayer != null) {
+            val player = activePlayer
+            if (player != null) {
+                playbackPosition = player.currentPosition.coerceAtLeast(0L)
+                playbackDuration = player.duration.takeIf { it > 0L } ?: 0L
+            }
+            delay(350)
+        }
+    }
     LaunchedEffect(selected?.file?.absolutePath) {
         activePlayer?.release()
         activePlayer = null
@@ -242,6 +255,8 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
                     }
                 })
                 activePlayer = player
+                playbackPosition = 0L
+                playbackDuration = 0L
                 player.setMediaSource(mediaSource)
                 player.playWhenReady = true
                 player.prepare()
@@ -269,7 +284,7 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
         Text("Your videos, in one private place.", color = Color.White, fontSize = 21.sp,
             fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
-        Text("Choose videos with Android's system photo picker. No broad media permission is requested.",
+        Text("Select videos using Android's photo picker. Imports are copied into private app storage; your original files are kept unchanged.",
             color = Color(0xFF9A9AA8), fontSize = 12.sp, lineHeight = 18.sp)
         Spacer(Modifier.height(16.dp))
         Button(
@@ -355,7 +370,7 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
             }
         }
         Spacer(Modifier.height(12.dp))
-        Text("Videos are stored unencrypted in this app's private storage for faster import, playback and export. Original gallery videos are not deleted.",
+        Text("Private vault copies are stored unencrypted for faster access. Original gallery files are kept unchanged and may still appear in Gallery.",
             color = Color(0xFF9A9AA8), fontSize = 10.sp, lineHeight = 15.sp)
     }
 
@@ -460,6 +475,20 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
                                 }
                             }
                         }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(formatPlayerTime(playbackPosition), color = Color.White, fontSize = 10.sp)
+                            Slider(
+                                value = if (playbackDuration > 0L) playbackPosition.toFloat().coerceIn(0f, playbackDuration.toFloat()) else 0f,
+                                onValueChange = { playbackPosition = it.toLong() },
+                                onValueChangeFinished = { activePlayer?.seekTo(playbackPosition) },
+                                valueRange = 0f..(playbackDuration.coerceAtLeast(1L).toFloat()),
+                                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                                colors = SliderDefaults.colors(thumbColor = Color(0xFFFFD700),
+                                    activeTrackColor = Color(0xFFFFD700), inactiveTrackColor = Color(0x66FFFFFF))
+                            )
+                            Text(formatPlayerTime(playbackDuration), color = Color.White, fontSize = 10.sp)
+                        }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                             TextButton(onClick = {
                                 activePlayer?.let { player ->
@@ -480,6 +509,11 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
             }
         }
     }
+}
+
+private fun formatPlayerTime(milliseconds: Long): String {
+    val totalSeconds = milliseconds.coerceAtLeast(0L) / 1000L
+    return String.format("%d:%02d", totalSeconds / 60L, totalSeconds % 60L)
 }
 
 private fun formatVideoSize(bytes: Long): String {
