@@ -2,6 +2,7 @@ package com.calculatorvault.vip
 
 import android.content.Context
 import android.net.Uri
+import android.view.View
 import android.widget.MediaController
 import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -16,6 +17,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -28,6 +31,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -96,11 +101,25 @@ internal fun VideoVaultContent() {
     var message by remember { mutableStateOf("Videos are copied into this app's private files area.") }
     var activeVideoView by remember { mutableStateOf<VideoView?>(null) }
     var playbackFile by remember { mutableStateOf<File?>(null) }
+    var playerError by remember { mutableStateOf(false) }
 
     fun refresh() {
         scope.launch {
             videos = repository.listVideos()
             if (selected != null && videos.none { it.file == selected?.file }) selected = null
+        }
+    }
+
+    fun playAdjacent(direction: Int) {
+        val currentIndex = videos.indexOfFirst { it.file == selected?.file }
+        val next = videos.getOrNull(currentIndex + direction)
+        if (next != null) {
+            activeVideoView?.stopPlayback()
+            activeVideoView = null
+            playbackFile?.delete()
+            playbackFile = null
+            playerError = false
+            selected = next
         }
     }
 
@@ -125,8 +144,11 @@ internal fun VideoVaultContent() {
         activeVideoView = null
         playbackFile?.delete()
         playbackFile = null
-        playbackFile = selected?.let { repository.decryptForPlayback(it) }
-        if (selected != null && playbackFile == null) {
+        playerError = false
+        val target = selected
+        playbackFile = target?.let { repository.decryptForPlayback(it) }
+        if (target != null && playbackFile == null) {
+            playerError = true
             message = "Video could not be decrypted. The vault file may be damaged or the security key is unavailable."
         }
     }
@@ -162,48 +184,6 @@ internal fun VideoVaultContent() {
         Spacer(Modifier.height(10.dp))
         Text(message, color = Color(0xFF00E5FF), fontSize = 11.sp, lineHeight = 16.sp)
         Spacer(Modifier.height(15.dp))
-
-        selected?.let { video ->
-            Text("NOW PLAYING", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(8.dp))
-            if (playbackFile == null) {
-                Box(Modifier.fillMaxWidth().height(210.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = Color(0xFFFFD700))
-                }
-            } else {
-                AndroidView(
-                    factory = { viewContext ->
-                        VideoView(viewContext).also { player ->
-                            activeVideoView = player
-                            val controller = MediaController(viewContext)
-                            controller.setAnchorView(player)
-                            player.setMediaController(controller)
-                            player.setVideoPath(playbackFile!!.absolutePath)
-                            player.setOnPreparedListener { it.start() }
-                            player.setOnErrorListener { _, _, _ ->
-                                player.stopPlayback()
-                                message = "This video could not be played on this device."
-                                true
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().height(210.dp)
-                        .clip(RoundedCornerShape(18.dp)).background(Color.Black)
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(video.file.name, color = Color(0xFF9A9AA8), fontSize = 10.sp,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            TextButton(onClick = {
-                activeVideoView?.stopPlayback()
-                activeVideoView = null
-                playbackFile?.delete()
-                playbackFile = null
-                selected = null
-            }) { Text("CLOSE PLAYER", color = Color(0xFF00E5FF)) }
-            Spacer(Modifier.height(8.dp))
-        }
-
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("YOUR VIDEOS", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Text("${videos.size} ITEMS", color = Color(0xFF9A9AA8), fontSize = 10.sp)
@@ -250,6 +230,8 @@ internal fun VideoVaultContent() {
                             if (selected?.file == video.file) {
                                 activeVideoView?.stopPlayback()
                                 activeVideoView = null
+                                playbackFile?.delete()
+                                playbackFile = null
                                 selected = null
                             }
                             if (repository.deleteVideo(video)) {
@@ -267,6 +249,97 @@ internal fun VideoVaultContent() {
         Spacer(Modifier.height(12.dp))
         Text("Videos are encrypted with AES-256-GCM. A temporary app-private playback copy is removed when the player closes. Original gallery videos are not deleted.",
             color = Color(0xFF9A9AA8), fontSize = 10.sp, lineHeight = 15.sp)
+    }
+
+    selected?.let { video ->
+        val currentIndex = videos.indexOfFirst { it.file == video.file }
+        Dialog(
+            onDismissRequest = {
+                activeVideoView?.stopPlayback()
+                activeVideoView = null
+                playbackFile?.delete()
+                playbackFile = null
+                selected = null
+            },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+        ) {
+            DisposableEffect(Unit) {
+                val window = (context as? android.app.Activity)?.window
+                val decor = window?.decorView
+                val oldFlags = decor?.systemUiVisibility ?: 0
+                decor?.systemUiVisibility = (View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    or View.SYSTEM_UI_FLAG_FULLSCREEN
+                    or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    or View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
+                onDispose { decor?.systemUiVisibility = oldFlags }
+            }
+            Box(Modifier.fillMaxSize().background(Color.Black)) {
+                if (playbackFile != null) {
+                    AndroidView(
+                        factory = { viewContext ->
+                            VideoView(viewContext).also { player ->
+                                activeVideoView = player
+                                val controller = MediaController(viewContext)
+                                controller.setAnchorView(player)
+                                player.setMediaController(controller)
+                                player.setVideoPath(playbackFile!!.absolutePath)
+                                player.setOnPreparedListener { mediaPlayer ->
+                                    mediaPlayer.isLooping = false
+                                    player.start()
+                                }
+                                player.setOnErrorListener { _, _, _ ->
+                                    playerError = true
+                                    message = "This video format or codec is not supported by this device."
+                                    true
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else if (!playerError) {
+                    CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color(0xFFFFD700))
+                }
+                Column(
+                    Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                        .background(Color(0x99000000)).padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = {
+                            activeVideoView?.stopPlayback()
+                            activeVideoView = null
+                            playbackFile?.delete()
+                            playbackFile = null
+                            selected = null
+                        }) { Text("CLOSE", color = Color(0xFFFFD700), fontWeight = FontWeight.Bold) }
+                        Text(video.file.name, color = Color.White, fontSize = 11.sp,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f))
+                        Text("${currentIndex + 1}/${videos.size}", color = Color(0xFF00E5FF), fontSize = 11.sp)
+                    }
+                }
+                if (playerError) {
+                    Text("This video cannot be played on this device.",
+                        color = Color.White, modifier = Modifier.align(Alignment.Center))
+                }
+                Row(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .background(Color(0x99000000)).padding(12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = { playAdjacent(-1) }, enabled = currentIndex > 0) {
+                        Icon(Icons.Rounded.SkipPrevious, null, tint = if (currentIndex > 0) Color(0xFFFFD700) else Color.Gray)
+                        Text("PREVIOUS", color = if (currentIndex > 0) Color(0xFFFFD700) else Color.Gray)
+                    }
+                    TextButton(onClick = { playAdjacent(1) }, enabled = currentIndex in 0 until videos.lastIndex) {
+                        Text("NEXT VIDEO", color = if (currentIndex < videos.lastIndex) Color(0xFFFFD700) else Color.Gray)
+                        Icon(Icons.Rounded.SkipNext, null, tint = if (currentIndex < videos.lastIndex) Color(0xFFFFD700) else Color.Gray)
+                    }
+                }
+            }
+        }
     }
 }
 
