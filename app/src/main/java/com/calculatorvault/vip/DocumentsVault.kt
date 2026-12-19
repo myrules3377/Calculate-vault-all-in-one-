@@ -38,10 +38,13 @@ internal fun isSupportedDocumentMimeType(mimeType: String?): Boolean =
 
 internal class DocumentsVaultRepository(private val context: Context) {
     private val vaultDirectory = File(context.filesDir, "documents-vault")
+    private val encryption = VaultEncryption(context)
 
     suspend fun listDocuments(): List<VaultDocument> = withContext(Dispatchers.IO) {
+        if (!vaultDirectory.exists()) return@withContext emptyList()
+        if (!encryption.migrateDirectory(vaultDirectory)) return@withContext emptyList()
         vaultDirectory.listFiles()
-            ?.filter { it.isFile && it.length() > 0L }
+            ?.filter { it.isFile && it.length() > 0L && encryption.isEncrypted(it) }
             ?.sortedByDescending { it.lastModified() }
             ?.map(::VaultDocument) ?: emptyList()
     }
@@ -60,8 +63,9 @@ internal class DocumentsVaultRepository(private val context: Context) {
             val destination = File(vaultDirectory, "${UUID.randomUUID()}_${safeName.removeSuffix(".$extension")}.$extension")
             try {
                 val input = context.contentResolver.openInputStream(uri) ?: return@forEach
-                input.use { source -> destination.outputStream().use { target -> source.copyTo(target) } }
-                if (destination.length() > 0L) imported++ else destination.delete()
+                input.use { source ->
+                    if (encryption.encrypt(source, destination)) imported++ else destination.delete()
+                }
             } catch (_: Exception) {
                 destination.delete()
             }
@@ -70,7 +74,7 @@ internal class DocumentsVaultRepository(private val context: Context) {
     }
 
     suspend fun deleteDocument(document: VaultDocument): Boolean = withContext(Dispatchers.IO) {
-        document.file.parentFile == vaultDirectory && document.file.delete()
+        document.file.parentFile == vaultDirectory && encryption.isEncrypted(document.file) && document.file.delete()
     }
 }
 
@@ -179,7 +183,7 @@ internal fun DocumentsVaultContent() {
             }
         }
         Spacer(Modifier.height(12.dp))
-        Text("Privacy note: files are copied into app-private storage, but are not encrypted yet. Encryption is planned for Phase 8. Original files are not deleted. Clearing app data or uninstalling removes these copies.",
+        Text("Documents are encrypted with AES-256-GCM. The key is protected by Android Keystore. Original files are not deleted; clearing app data or uninstalling removes these encrypted copies.",
             color = Color(0xFF9A9AA8), fontSize = 10.sp, lineHeight = 15.sp)
     }
 }
