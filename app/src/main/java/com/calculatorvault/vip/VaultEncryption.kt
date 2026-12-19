@@ -53,7 +53,7 @@ internal class VaultEncryption(
         return try {
             FileInputStream(file).use { input ->
                 val header = ByteArray(MAGIC.size)
-                if (input.read(header) != header.size) false else header.contentEquals(MAGIC)
+                if (!readFully(input, header)) false else header.contentEquals(MAGIC)
             }
         } catch (_: Exception) { false }
     }
@@ -69,7 +69,7 @@ internal class VaultEncryption(
                 raw.write(cipher.iv)
                 CipherOutputStream(raw, cipher).use { encrypted -> input.copyTo(encrypted) }
             }
-            if (temp.length() <= MAGIC.size + IV_LENGTH + 16) {
+            if (temp.length() < MAGIC.size + IV_LENGTH + 16) {
                 temp.delete()
                 false
             } else {
@@ -86,9 +86,9 @@ internal class VaultEncryption(
         return try {
             FileInputStream(encryptedFile).use { raw ->
                 val header = ByteArray(MAGIC.size)
-                require(raw.read(header) == header.size && header.contentEquals(MAGIC)) { "Invalid vault file" }
+                require(readFully(raw, header) && header.contentEquals(MAGIC)) { "Invalid vault file" }
                 val iv = ByteArray(IV_LENGTH)
-                require(raw.read(iv) == iv.size) { "Invalid vault header" }
+                require(readFully(raw, iv)) { "Invalid vault header" }
                 val cipher = Cipher.getInstance("AES/GCM/NoPadding")
                 cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, iv))
                 destination.parentFile?.let { if (!it.exists() && !it.mkdirs()) return false }
@@ -152,6 +152,16 @@ internal class VaultEncryption(
                 return false
             }
             backup.delete()
+        }
+        return true
+    }
+
+    private fun readFully(input: InputStream, buffer: ByteArray): Boolean {
+        var offset = 0
+        while (offset < buffer.size) {
+            val count = input.read(buffer, offset, buffer.size - offset)
+            if (count < 0) return false
+            offset += count
         }
         return true
     }
