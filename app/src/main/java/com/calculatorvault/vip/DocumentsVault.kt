@@ -208,7 +208,7 @@ internal fun DocumentsVaultContent(onPickerStateChanged: (Boolean) -> Unit = {})
         Text("Your important files, organized.", color = Color.White, fontSize = 21.sp,
             fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
-        Text("PDF, Word, Excel, PowerPoint, text, archives, images and media files. Compatible Android viewer required.",
+        Text("Built-in viewer: PDF, Word (DOCX), TXT, CSV, JSON, XML, HTML and Markdown. Other formats remain safely stored in the vault.",
             color = Color(0xFF9A9AA8), fontSize = 12.sp, lineHeight = 18.sp)
         Spacer(Modifier.height(16.dp))
         Button(
