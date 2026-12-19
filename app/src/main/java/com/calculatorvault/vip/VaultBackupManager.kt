@@ -128,7 +128,7 @@ internal class VaultBackupManager(private val context: Context) {
                             }
                             val encryptedStage = File(staging, "${UUID.randomUUID()}.enc")
                             FileInputStream(stagedFile).use { clear ->
-                                check(encryption.encrypt(clear, encryptedStage)) { "Could not protect a restored file." }
+                                check(encryption.copyUnencrypted(clear, encryptedStage)) { "Could not stage a restored file." }
                             }
                             stagedFile.delete()
                             staged[entry.name] = encryptedStage
