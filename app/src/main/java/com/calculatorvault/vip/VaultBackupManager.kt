@@ -6,6 +6,9 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.util.UUID
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -22,8 +25,17 @@ internal class VaultBackupManager(private val context: Context) {
     private val roots = linkedMapOf(
         "photos" to File(context.filesDir, "photo-vault"),
         "videos" to File(context.filesDir, "video-vault"),
-        "documents" to File(context.filesDir, "documents-vault")
+        "documents" to File(context.filesDir, "documents-vault"),
+        "audios" to File(context.filesDir, "audio-vault")
     )
+    private val restoresDirectory = File(context.filesDir, "restores")
+
+    suspend fun listRestoreFolders(): List<File> = withContext(Dispatchers.IO) {
+        restoresDirectory.listFiles()
+            ?.filter { it.isDirectory }
+            ?.sortedByDescending { it.name }
+            ?: emptyList()
+    }
 
     suspend fun exportBackup(destination: Uri, password: CharArray): Result<Int> = withContext(Dispatchers.IO) {
         val work = File(context.cacheDir, "vault-backup-${UUID.randomUUID()}")
@@ -126,13 +138,20 @@ internal class VaultBackupManager(private val context: Context) {
                 }
                 require(foundManifest) { "Backup is empty or missing its manifest." }
             }
+            // Save each restore into its own dated in-app folder; existing vault items remain untouched.
+            val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date())
+            require(restoresDirectory.exists() || restoresDirectory.mkdirs()) { "Could not create Restore folder." }
+            var session = File(restoresDirectory, stamp)
+            if (session.exists()) session = File(restoresDirectory, stamp + "_" + UUID.randomUUID().toString().take(8))
+            require(session.mkdirs()) { "Could not create dated restore folder." }
+
             // Commit only after every archive entry has been validated and encrypted.
             staged.forEach { (archivePath, encryptedFile) ->
                 val category = archivePath.substringBefore('/')
                 val originalName = archivePath.substringAfter('/')
-                val directory = roots.getValue(category)
-                require(directory.exists() || directory.mkdirs()) { "Could not prepare $category vault." }
-                val destination = File(directory, "restored_${UUID.randomUUID()}_${originalName.take(100)}")
+                val directory = File(session, category)
+                require(directory.exists() || directory.mkdirs()) { "Could not prepare $category restore folder." }
+                val destination = File(directory, originalName.take(100))
                 check(encryptedFile.renameTo(destination)) { "Could not save restored item." }
                 committed += destination
             }
