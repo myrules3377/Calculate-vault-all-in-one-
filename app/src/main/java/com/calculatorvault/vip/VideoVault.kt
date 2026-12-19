@@ -74,7 +74,7 @@ internal class VideoVaultRepository(private val context: Context) {
             try {
                 val input = context.contentResolver.openInputStream(uri) ?: return@forEach
                 input.use { source ->
-                    if (encryption.encrypt(source, destination)) imported++ else destination.delete()
+                    if (encryption.encryptChunked(source, destination)) imported++ else destination.delete()
                 }
             } catch (_: Exception) {
                 destination.delete()
@@ -283,9 +283,9 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
         val currentIndex = videos.indexOfFirst { it.file == video.file }
         Dialog(
             onDismissRequest = {
-                activeVideoView?.stopPlayback()
-                activeVideoView = null
-                playbackFile = null
+                activePlayer?.release()
+                activePlayer = null
+                playbackReady = false
                 selected = null
             },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
