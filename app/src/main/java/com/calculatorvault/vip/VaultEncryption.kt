@@ -73,10 +73,7 @@ internal class VaultEncryption(
                 temp.delete()
                 false
             } else {
-                if (destination.exists() && !destination.delete()) {
-                    temp.delete()
-                    false
-                } else temp.renameTo(destination).also { if (!it) temp.delete() }
+                replaceFileSafely(temp, destination).also { if (!it) temp.delete() }
             }
         } catch (_: Exception) {
             temp.delete()
@@ -103,8 +100,7 @@ internal class VaultEncryption(
                 temp.delete()
                 false
             } else {
-                if (destination.exists()) destination.delete()
-                temp.renameTo(destination).also { if (!it) temp.delete() }
+                replaceFileSafely(temp, destination).also { if (!it) temp.delete() }
             }
         } catch (_: Exception) {
             temp.delete()
