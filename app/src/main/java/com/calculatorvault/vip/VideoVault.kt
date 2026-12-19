@@ -180,6 +180,11 @@ internal fun VideoVaultContent() {
                             player.setMediaController(controller)
                             player.setVideoPath(playbackFile!!.absolutePath)
                             player.setOnPreparedListener { it.start() }
+                            player.setOnErrorListener { failedPlayer, _, _ ->
+                                failedPlayer.stopPlayback()
+                                message = "This video could not be played on this device."
+                                true
+                            }
                         }
                     },
                     modifier = Modifier.fillMaxWidth().height(210.dp)
