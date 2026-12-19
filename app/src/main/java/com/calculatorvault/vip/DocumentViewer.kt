@@ -130,7 +130,7 @@ internal fun VaultDocumentViewer(file: File, onClose: () -> Unit, onMessage: (St
                     Column(Modifier.fillMaxWidth().weight(1f).background(ViewerCard, RoundedCornerShape(16.dp)).padding(18.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("IN-APP VIEWER", color = ViewerGold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(8.dp))
-                        Text("This format does not yet have a built-in renderer. Your vault copy is safe. Use the explicit external-viewer action if you have a compatible app.", color = Color.White, fontSize = 12.sp)
+                        Text("This format does not yet have a built-in viewer or editor. Your file remains safely stored in the vault and has not been sent to another app.", color = Color.White, fontSize = 12.sp)
                     }
                 }
             }
@@ -179,11 +179,21 @@ private fun PdfViewer(file: File) {
     }
 }
 
+private fun secureDocxXmlFactory(): DocumentBuilderFactory =
+    DocumentBuilderFactory.newInstance().apply {
+        isNamespaceAware = true
+        runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
+        runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
+        runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+        runCatching { setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false) }
+        isXIncludeAware = false
+        isExpandEntityReferences = false
+    }
+
 private fun readDocxText(file: File): String {
     ZipFile(file).use { zip ->
         val entry = zip.getEntry("word/document.xml") ?: return ""
-        val factory = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
-        val document = zip.getInputStream(entry).use { factory.newDocumentBuilder().parse(it) }
+        val document = zip.getInputStream(entry).use { secureDocxXmlFactory().newDocumentBuilder().parse(it) }
         val paragraphs = document.getElementsByTagNameNS("*", "p")
         return (0 until paragraphs.length).map { i ->
             val paragraph = paragraphs.item(i)
@@ -212,8 +222,7 @@ private fun replaceDocxText(file: File, find: String, replacement: String): Int 
                     val copy = ZipEntry(entry.name)
                     output.putNextEntry(copy)
                     if (entry.name == "word/document.xml") {
-                        val factory = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
-                        val document = zip.getInputStream(entry).use { factory.newDocumentBuilder().parse(it) }
+                        val document = zip.getInputStream(entry).use { secureDocxXmlFactory().newDocumentBuilder().parse(it) }
                         val nodes = document.getElementsByTagNameNS("*", "t")
                         for (i in 0 until nodes.length) {
                             val node = nodes.item(i)
