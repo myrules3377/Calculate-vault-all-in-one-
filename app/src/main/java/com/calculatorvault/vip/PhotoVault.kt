@@ -128,7 +128,7 @@ internal fun PhotoVaultContent() {
     var photos by remember { mutableStateOf(emptyList<VaultPhoto>()) }
     var busy by remember { mutableStateOf(false) }
     var openedPhoto by remember { mutableStateOf<VaultPhoto?>(null) }
-    val thumbnails = remember { mutableStateMapOf<String, Bitmap>() }
+    var openedPreview by remember { mutableStateOf<Bitmap?>(null) }
     var message by remember { mutableStateOf("Photos are stored in this app's private files area.") }
 
     fun refresh() {
@@ -204,15 +204,14 @@ internal fun PhotoVaultContent() {
                 items(photos, key = { it.file.absolutePath }) { photo ->
                     PhotoVaultTile(
                         photo, repository,
-                        onOpen = { openedPhoto = photo },
-                        onThumbnailLoaded = { bitmap ->
-                            if (bitmap != null) thumbnails[photo.file.absolutePath] = bitmap
+                        onOpen = { bitmap ->
+                            openedPhoto = photo
+                            openedPreview = bitmap
                         },
                         onDelete = {
                             scope.launch {
                                 if (repository.deletePhoto(photo)) {
                                     photos = repository.listPhotos()
-                                    thumbnails.remove(photo.file.absolutePath)
                                     message = "Photo removed from this vault."
                                 } else message = "Could not remove this photo."
                             }
@@ -227,11 +226,11 @@ internal fun PhotoVaultContent() {
             color = Color(0xFF9A9AA8), fontSize = 10.sp, lineHeight = 15.sp)
     }
     openedPhoto?.let { photo ->
-        val preview = thumbnails[photo.file.absolutePath]
+        val preview = openedPreview
         val fullBitmap by produceState<Bitmap?>(initialValue = null, key1 = photo.file.absolutePath) {
             value = try { repository.loadPreview(photo, fullSize = true) } catch (_: Exception) { null }
         }
-        Dialog(onDismissRequest = { openedPhoto = null }) {
+        Dialog(onDismissRequest = { openedPhoto = null; openedPreview = null }) {
             Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
                 val visibleBitmap = fullBitmap ?: preview
                 if (visibleBitmap != null) {
@@ -241,7 +240,7 @@ internal fun PhotoVaultContent() {
                 if (fullBitmap == null) {
                     CircularProgressIndicator(color = Color(0xFFFFD700), modifier = Modifier.align(Alignment.Center))
                 }
-                TextButton(onClick = { openedPhoto = null },
+                TextButton(onClick = { openedPhoto = null; openedPreview = null },
                     modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)) {
                     Text("CLOSE", color = Color(0xFFFFD700), fontWeight = FontWeight.Bold)
                 }
@@ -251,16 +250,15 @@ internal fun PhotoVaultContent() {
 }
 
 @Composable
-private fun PhotoVaultTile(photo: VaultPhoto, repository: PhotoVaultRepository, onOpen: () -> Unit, onThumbnailLoaded: (Bitmap?) -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier) {
+private fun PhotoVaultTile(photo: VaultPhoto, repository: PhotoVaultRepository, onOpen: (Bitmap?) -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier) {
     val bitmap by produceState<Bitmap?>(initialValue = null, key1 = photo.file.absolutePath) {
         value = try { repository.loadPreview(photo) } catch (_: Exception) { null }
-        onThumbnailLoaded(value)
     }
     Column(
         modifier.clip(RoundedCornerShape(17.dp)).background(Color(0xFF0D0D12))
             .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(17.dp))
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Color(0xFF171720)).clickable(onClick = onOpen),
+        Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Color(0xFF171720)).clickable { onOpen(bitmap) },
             contentAlignment = Alignment.Center) {
             if (bitmap != null) {
                 Image(bitmap!!.asImageBitmap(), contentDescription = "Private photo",
