@@ -121,7 +121,7 @@ internal class PhotoVaultRepository(private val context: Context) {
 }
 
 @Composable
-internal fun PhotoVaultContent() {
+internal fun PhotoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
     val context = LocalContext.current
     val repository = remember(context) { PhotoVaultRepository(context) }
     val scope = rememberCoroutineScope()
@@ -138,6 +138,7 @@ internal fun PhotoVaultContent() {
     val picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(50)
     ) { uris ->
+        onPickerStateChanged(false)
         if (uris.isNotEmpty()) {
             scope.launch {
                 busy = true
@@ -163,7 +164,7 @@ internal fun PhotoVaultContent() {
             color = Color(0xFF9A9AA8), fontSize = 12.sp, lineHeight = 18.sp)
         Spacer(Modifier.height(16.dp))
         Button(
-            onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            onClick = { onPickerStateChanged(true); picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
             enabled = !busy,
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFD700), contentColor = Color.Black),
             shape = RoundedCornerShape(16.dp),
