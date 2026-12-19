@@ -78,7 +78,7 @@ internal class PhotoVaultRepository(private val context: Context) {
 
     suspend fun listPhotos(): List<VaultPhoto> = withContext(Dispatchers.IO) {
         if (!vaultDirectory.exists()) return@withContext emptyList()
-        if (!encryption.migrateDirectory(vaultDirectory)) return@withContext emptyList()
+        if (!encryption.migrateDirectory(vaultDirectory, migratePlaintext = false)) return@withContext emptyList()
         vaultDirectory.listFiles()
             ?.filter { it.isFile && it.length() > 0L && encryption.isEncrypted(it) }
             ?.sortedByDescending { it.lastModified() }
