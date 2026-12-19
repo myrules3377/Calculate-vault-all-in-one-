@@ -641,7 +641,11 @@ private fun DetailContent(page: Page) {
                     color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
             } else {
                 restoreFolders.forEach { folder ->
-                    val categories = folder.listFiles()?.filter { it.isDirectory }?.map { it.name }?.joinToString(" • ").orEmpty()
+                    val categories = folder.listFiles()?.filter { it.isDirectory }
+                        ?.map { category ->
+                            val count = category.listFiles()?.count { it.isFile } ?: 0
+                            "${category.name} ($count)"
+                        }?.joinToString(" • ").orEmpty()
                     Column(Modifier.fillMaxWidth().padding(top = 7.dp).clip(RoundedCornerShape(14.dp))
                         .background(Card).border(1.dp, Hairline, RoundedCornerShape(14.dp)).padding(12.dp)) {
                         Text(folder.name.replace('_', ' '), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
