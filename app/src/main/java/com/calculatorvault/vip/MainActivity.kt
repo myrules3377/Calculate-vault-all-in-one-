@@ -48,7 +48,7 @@ private val Hairline = Color(0x22FFFFFF)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(\n            statusBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),\n            navigationBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)\n        )
         setContent { VaultApp() }
     }
 }
@@ -80,7 +80,7 @@ private fun VaultApp() {
         val operators = listOf("+", "−", "×", "÷")
         when (value) {
             "AC" -> { expression = "0"; output = "0" }
-            "DEL" -> { expression = expression.dropLast(1).ifEmpty { "0" }; output = expression }
+            "DEL" -> { expression = expression.dropLast(1).ifEmpty { "0" }; output = calculate(expression)?.takeIf { it != expression } ?: "" }
             "=" -> {
                 val answer = calculate(expression)
                 if (answer != null) {
@@ -227,7 +227,7 @@ private fun VaultPage(page: Page, navigate: (Page) -> Unit, back: () -> Unit) {
     )
     Column(Modifier.fillMaxSize().background(Void).padding(21.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = back) { Icon(Icons.Rounded.ArrowBack, null, tint = Gold) }
+            IconButton(onClick = back) { Icon(Icons.Rounded.ArrowBack, "Back", tint = Gold) }
             Column(Modifier.weight(1f)) {
                 Text(if (page == Page.HOME) "YOUR PRIVATE SPACE" else "CALCULATOR VAULT VIP", color = Muted, fontSize = 9.sp, letterSpacing = 1.5.sp)
                 Text(page.heading, color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
