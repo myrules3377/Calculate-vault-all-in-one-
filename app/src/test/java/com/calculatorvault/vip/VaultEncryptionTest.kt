@@ -30,6 +30,19 @@ class VaultEncryptionTest {
     }
 
     @Test
+    fun supportsEmptyFilesWithValidGcmAuthenticationTag() {
+        val directory = Files.createTempDirectory("vault-empty-test").toFile()
+        val encrypted = File(directory, "empty.enc")
+        val decrypted = File(directory, "empty.clear")
+        val crypto = testCipher()
+
+        assertTrue(crypto.encrypt(ByteArrayInputStream(byteArrayOf()), encrypted))
+        assertTrue(crypto.isEncrypted(encrypted))
+        assertTrue(crypto.decrypt(encrypted, decrypted))
+        assertArrayEquals(byteArrayOf(), decrypted.readBytes())
+    }
+
+    @Test
     fun rejectsCiphertextTampering() {
         val directory = Files.createTempDirectory("vault-tamper-test").toFile()
         val encrypted = File(directory, "item.bin")
