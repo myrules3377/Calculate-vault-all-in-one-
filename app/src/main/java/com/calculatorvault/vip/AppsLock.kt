@@ -3,8 +3,10 @@ package com.calculatorvault.vip
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.widget.Toast
 import android.os.Build
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -125,6 +127,13 @@ internal fun AppsLockContent() {
                 items(apps, key = { it.packageName }) { app ->
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                val launchIntent = context.packageManager.getLaunchIntentForPackage(app.packageName)
+                                if (launchIntent != null) {
+                                    try { context.startActivity(launchIntent) }
+                                    catch (_: Exception) { Toast.makeText(context, "App could not be opened.", Toast.LENGTH_SHORT).show() }
+                                } else Toast.makeText(context, "No launch screen is available for this app.", Toast.LENGTH_SHORT).show()
+                            }
                             .background(Color(0xFF0D0D12))
                             .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(14.dp))
                             .padding(horizontal = 12.dp, vertical = 5.dp),
