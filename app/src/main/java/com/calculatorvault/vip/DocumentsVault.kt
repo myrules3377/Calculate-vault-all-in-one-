@@ -153,6 +153,7 @@ internal fun DocumentsVaultContent(onPickerStateChanged: (Boolean) -> Unit = {})
     val scope = rememberCoroutineScope()
     var documents by remember { mutableStateOf(emptyList<VaultDocument>()) }
     var busy by remember { mutableStateOf(false) }
+    var openingName by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf("Imported copies are kept in this app's private storage.") }
 
     fun refresh() { scope.launch { documents = repository.listDocuments() } }
@@ -170,6 +171,25 @@ internal fun DocumentsVaultContent(onPickerStateChanged: (Boolean) -> Unit = {})
     }
 
     LaunchedEffect(repository) { refresh() }
+
+    openingName?.let { name ->
+        Dialog(onDismissRequest = { /* Keep the secure open operation running. */ }) {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                    .background(Color(0xFF0D0D12)).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                CircularProgressIndicator(color = Color(0xFFFFD700))
+                Spacer(Modifier.height(14.dp))
+                Text("Preparing file", color = Color.White, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                Text(name, color = Color(0xFF9A9AA8), fontSize = 11.sp, maxLines = 2,
+                    overflow = TextOverflow.Ellipsis)
+                Text("The viewer will open as soon as the secure copy is ready.",
+                    color = Color(0xFF00E5FF), fontSize = 10.sp)
+            }
+        }
+    }
 
     Column(Modifier.fillMaxWidth()) {
         Text("PRIVATE DOCUMENT LIBRARY", color = Color(0xFFFFD700), fontSize = 10.sp,
@@ -219,30 +239,33 @@ internal fun DocumentsVaultContent(onPickerStateChanged: (Boolean) -> Unit = {})
                     Modifier.fillMaxWidth().padding(bottom = 9.dp).clip(RoundedCornerShape(17.dp))
                         .background(Color(0xFF0D0D12)).border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(17.dp))
                         .clickable {
+                        val displayName = document.file.name.substringAfter('_', document.file.name)
+                        openingName = displayName
                         scope.launch {
-                            busy = true
-                            val displayName = document.file.name.substringAfter('_', document.file.name)
-                            val clearFile = repository.decryptDocument(document)
-                            if (clearFile == null) {
-                                message = "Could not decrypt this document. The file may be damaged."
-                            } else {
-                                try {
-                                    val contentUri = FileProvider.getUriForFile(
-                                        context, context.packageName + ".fileprovider", clearFile
-                                    )
-                                    val viewIntent = Intent(Intent.ACTION_VIEW)
-                                        .setDataAndType(contentUri, documentMimeType(displayName))
-                                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    onPickerStateChanged(true)
-                                    context.startActivity(Intent.createChooser(viewIntent, "Open document with"))
-                                    message = "Opening $displayName..."
-                                } catch (_: ActivityNotFoundException) {
-                                    message = "No compatible viewer app is installed for this format."
-                                } catch (e: Exception) {
-                                    message = "Could not open file: ${e.message ?: "unknown error"}"
+                            try {
+                                val clearFile = repository.decryptDocument(document)
+                                if (clearFile == null) {
+                                    message = "Could not decrypt this document. The file may be damaged."
+                                } else {
+                                    try {
+                                        val contentUri = FileProvider.getUriForFile(
+                                            context, context.packageName + ".fileprovider", clearFile
+                                        )
+                                        val viewIntent = Intent(Intent.ACTION_VIEW)
+                                            .setDataAndType(contentUri, documentMimeType(displayName))
+                                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        onPickerStateChanged(true)
+                                        context.startActivity(Intent.createChooser(viewIntent, "Open document with"))
+                                        message = "Opening $displayName..."
+                                    } catch (_: ActivityNotFoundException) {
+                                        message = "No compatible viewer app is installed for this format."
+                                    } catch (e: Exception) {
+                                        message = "Could not open file: ${e.message ?: "unknown error"}"
+                                    }
                                 }
+                            } finally {
+                                openingName = null
                             }
-                            busy = false
                         }
                     }
                     .padding(12.dp),
