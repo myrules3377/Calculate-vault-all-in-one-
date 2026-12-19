@@ -159,6 +159,7 @@ internal fun DocumentsVaultContent(onPickerStateChanged: (Boolean) -> Unit = {})
     var documents by remember { mutableStateOf(emptyList<VaultDocument>()) }
     var busy by remember { mutableStateOf(false) }
     var openingName by remember { mutableStateOf<String?>(null) }
+    var viewerFile by remember { mutableStateOf<File?>(null) }
     var message by remember { mutableStateOf("Imported copies are kept in this app's private storage.") }
 
     fun refresh() { scope.launch { documents = repository.listDocuments() } }
@@ -194,6 +195,10 @@ internal fun DocumentsVaultContent(onPickerStateChanged: (Boolean) -> Unit = {})
                     color = Color(0xFF00E5FF), fontSize = 10.sp)
             }
         }
+    }
+
+    viewerFile?.let { file ->
+        VaultDocumentViewer(file = file, onClose = { viewerFile = null }, onMessage = { message = it })
     }
 
     Column(Modifier.fillMaxWidth()) {
@@ -248,26 +253,14 @@ internal fun DocumentsVaultContent(onPickerStateChanged: (Boolean) -> Unit = {})
                         openingName = displayName
                         scope.launch {
                             try {
-                                val clearFile = repository.decryptDocument(document)
-                                if (clearFile == null) {
-                                    message = "Could not decrypt this document. The file may be damaged."
+                                val readyFile = repository.decryptDocument(document)
+                                if (readyFile == null) {
+                                    message = "Could not prepare this document. The file may be damaged."
                                 } else {
-                                    try {
-                                        val contentUri = FileProvider.getUriForFile(
-                                            context, context.packageName + ".fileprovider", clearFile
-                                        )
-                                        val viewIntent = Intent(Intent.ACTION_VIEW)
-                                            .setDataAndType(contentUri, documentMimeType(displayName))
-                                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                        onPickerStateChanged(true)
-                                        context.startActivity(Intent.createChooser(viewIntent, "Open document with"))
-                                        message = "Opening $displayName..."
-                                    } catch (_: ActivityNotFoundException) {
-                                        message = "No compatible viewer app is installed for this format."
-                                    } catch (e: Exception) {
-                                        message = "Could not open file: ${e.message ?: "unknown error"}"
-                                    }
+                                    viewerFile = readyFile
                                 }
+                            } catch (e: Exception) {
+                                message = "Could not open file: ${e.message ?: "unknown error"}"
                             } finally {
                                 openingName = null
                             }
