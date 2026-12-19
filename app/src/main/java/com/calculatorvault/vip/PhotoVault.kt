@@ -38,8 +38,9 @@ import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.ConcurrentHashMap
 import java.io.File
 import java.util.UUID
 
@@ -62,7 +63,7 @@ internal fun calculatePhotoSampleSize(width: Int, height: Int, maxDimension: Int
 internal class PhotoVaultRepository(private val context: Context) {
     private val vaultDirectory = File(context.filesDir, "photo-vault")
     private val encryption = VaultEncryption(context)
-    private val previewSlots = Semaphore(1)
+    private val previewLocks = ConcurrentHashMap<String, Mutex>()
 
     suspend fun listPhotos(): List<VaultPhoto> = withContext(Dispatchers.IO) {
         if (!vaultDirectory.exists()) return@withContext emptyList()
@@ -100,16 +101,17 @@ internal class PhotoVaultRepository(private val context: Context) {
     }
 
     suspend fun loadPreview(photo: VaultPhoto, fullSize: Boolean = false): Bitmap? = withContext(Dispatchers.IO) {
-        previewSlots.withPermit {
-            val clearFile = encryption.decryptToCache(photo.file) ?: return@withPermit null
+        val lock = previewLocks.getOrPut(photo.file.absolutePath) { Mutex() }
+        lock.withLock {
+            val clearFile = encryption.decryptToCache(photo.file) ?: return@withLock null
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeFile(clearFile.absolutePath, bounds)
-                val maxDimension = if (fullSize) 2560 else 640
-                val options = BitmapFactory.Options().apply {
-                    inSampleSize = calculatePhotoSampleSize(bounds.outWidth, bounds.outHeight, maxDimension)
-                    inPreferredConfig = if (fullSize) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
-                    inScaled = false
-                }
+            BitmapFactory.decodeFile(clearFile.absolutePath, bounds)
+            val maxDimension = if (fullSize) 2560 else 640
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = calculatePhotoSampleSize(bounds.outWidth, bounds.outHeight, maxDimension)
+                inPreferredConfig = if (fullSize) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
+                inScaled = false
+            }
             BitmapFactory.decodeFile(clearFile.absolutePath, options)
         }
     }
