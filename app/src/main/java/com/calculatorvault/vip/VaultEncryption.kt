@@ -305,7 +305,7 @@ internal class VaultEncryption(
     }
 
     /** Encrypts legacy plaintext files in-place; keeps the original if conversion fails. */
-    fun migrateDirectory(directory: File): Boolean {
+    fun migrateDirectory(directory: File, migratePlaintext: Boolean = true): Boolean {
         if (!directory.exists()) return true
         val files = directory.listFiles() ?: return false
         // Recover interrupted legacy-video swaps before treating directory leftovers as user files.
@@ -340,6 +340,7 @@ internal class VaultEncryption(
             }
             if (original.exists()) backup.delete()
         }
+        if (migratePlaintext) {
         for (file in directory.listFiles() ?: return false) {
             if (!file.isFile || file.name.endsWith(".encrypting") || file.name.endsWith(".decrypting") ||
                 file.name.endsWith(".migration") || file.name.endsWith(".plaintext-backup") ||
@@ -363,6 +364,7 @@ internal class VaultEncryption(
                 return false
             }
             backup.delete()
+        }
         }
         return true
     }
