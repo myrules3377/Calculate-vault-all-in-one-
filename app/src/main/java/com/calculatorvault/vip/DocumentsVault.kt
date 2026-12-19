@@ -69,7 +69,7 @@ internal class DocumentsVaultRepository(private val context: Context) {
             try {
                 val input = context.contentResolver.openInputStream(uri) ?: return@forEach
                 input.use { source ->
-                    if (encryption.encrypt(source, destination)) imported++ else destination.delete()
+                    if (encryption.encryptChunked(source, destination)) imported++ else destination.delete()
                 }
             } catch (_: Exception) {
                 destination.delete()
