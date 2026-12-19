@@ -1,0 +1,292 @@
+package com.calculatorvault.vip
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private val Void = Color(0xFF000000)
+private val Card = Color(0xFF0D0D12)
+private val Raised = Color(0xFF171720)
+private val Gold = Color(0xFFFFD700)
+private val Cyan = Color(0xFF00E5FF)
+private val Muted = Color(0xFF9A9AA8)
+private val Hairline = Color(0x22FFFFFF)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = android.graphics.Color.BLACK
+        window.navigationBarColor = android.graphics.Color.BLACK
+        setContent { VaultApp() }
+    }
+}
+
+private enum class Page(val heading: String) {
+    CALCULATOR("Calculator"), PIN("Private Access"), HOME("Vault Dashboard"),
+    PHOTOS("Photo Vault"), VIDEOS("Video Vault"), APPS("Apps Lock"),
+    FILES("Documents"), SECURITY("Security Center"), RECOVERY("Recovery"), SETTINGS("Settings")
+}
+
+private data class Feature(val name: String, val caption: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val page: Page)
+
+@Composable
+private fun VaultApp() {
+    var page by remember { mutableStateOf(Page.CALCULATOR) }
+    var pin by remember { mutableStateOf("") }
+    var expression by remember { mutableStateOf("0") }
+    var output by remember { mutableStateOf("0") }
+    val history = remember { mutableStateListOf<String>() }
+
+    fun key(value: String) {
+        when (value) {
+            "AC" -> { expression = "0"; output = "0" }
+            "DEL" -> expression = expression.dropLast(1).ifEmpty { "0" }
+            "=" -> {
+                val answer = calculate(expression)
+                if (answer != null) { output = answer; history.add(0, "$expression = $answer"); expression = answer }
+                else output = "Error"
+            }
+            else -> expression = if (expression == "0") value else expression + value
+        }
+    }
+
+    MaterialTheme(colorScheme = darkColorScheme(background = Void, surface = Card, primary = Gold, secondary = Cyan)) {
+        Surface(Modifier.fillMaxSize(), color = Void) {
+            AnimatedContent(page, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "page") { target ->
+                when (target) {
+                    Page.CALCULATOR -> CalculatorPage(expression, output, history.firstOrNull(), ::key) { pin = ""; page = Page.PIN }
+                    Page.PIN -> PinPage(pin, { if (pin.length < 8) pin += it }, { pin = pin.dropLast(1) }, { page = Page.CALCULATOR }, { if (pin.length >= 4) page = Page.HOME })
+                    else -> VaultPage(target, { page = it }, { page = if (target == Page.HOME) Page.CALCULATOR else Page.HOME })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalculatorPage(expression: String, output: String, last: String?, onKey: (String) -> Unit, onVault: () -> Unit) {
+    Column(Modifier.fillMaxSize().background(Void).padding(horizontal = 22.dp, vertical = 16.dp), verticalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column {
+                Text("CALCULATOR", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                Text("Simple. Clear. Everyday.", color = Muted, fontSize = 12.sp)
+            }
+            IconButton(onClick = onVault, modifier = Modifier.size(48.dp).clip(CircleShape).background(Card).border(1.dp, Gold.copy(.35f), CircleShape)) {
+                Icon(Icons.Rounded.Lock, "Open private access", tint = Gold)
+            }
+        }
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+            Text(expression, color = Muted, fontSize = 27.sp, textAlign = TextAlign.End)
+            Text(output, color = Color.White, fontSize = 48.sp, fontWeight = FontWeight.Light, maxLines = 1)
+            if (last != null) Text("LAST  •  $last", color = Muted, fontSize = 10.sp, maxLines = 1)
+        }
+        val keys = listOf(
+            listOf("AC", "DEL", "%", "÷"), listOf("7", "8", "9", "×"),
+            listOf("4", "5", "6", "−"), listOf("1", "2", "3", "+"),
+            listOf("±", "0", ".", "=")
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+            keys.forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                    row.forEach { label ->
+                        val operator = label in listOf("÷", "×", "−", "+")
+                        val utility = label in listOf("AC", "DEL", "%", "±")
+                        val fill = when { label == "=" -> Gold; operator -> Color(0xFF30280B); utility -> Raised; else -> Card }
+                        val ink = when { label == "=" -> Void; operator -> Gold; utility -> Cyan; else -> Color.White }
+                        Box(Modifier.weight(1f).aspectRatio(1.13f).clip(RoundedCornerShape(21.dp)).background(fill)
+                            .border(1.dp, if (operator || label == "=") Gold.copy(.28f) else Hairline, RoundedCornerShape(21.dp))
+                            .clickable { onKey(label) }, contentAlignment = Alignment.Center) {
+                            Text(label, color = ink, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+            }
+        }
+        Text("PRIVATE ACCESS  •  TAP THE LOCK", color = Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+    }
+}
+
+@Composable
+private fun PinPage(pin: String, add: (String) -> Unit, delete: () -> Unit, back: () -> Unit, unlock: () -> Unit) {
+    Column(Modifier.fillMaxSize().background(Void).padding(26.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Box(Modifier.size(74.dp).clip(RoundedCornerShape(24.dp)).background(Card).border(1.dp, Gold.copy(.4f), RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Lock, null, tint = Gold, modifier = Modifier.size(32.dp))
+        }
+        Spacer(Modifier.height(22.dp))
+        Text("PRIVATE ACCESS", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+        Text("Enter your private PIN", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+        Text("A private space for your personal files.", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(28.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(13.dp)) { repeat(6) { i -> Box(Modifier.size(12.dp).clip(CircleShape).background(if (i < pin.length) Gold else Raised)) } }
+        Spacer(Modifier.height(26.dp))
+        listOf(listOf("1","2","3"), listOf("4","5","6"), listOf("7","8","9"), listOf("⌫","0","✓")).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(13.dp), modifier = Modifier.padding(bottom = 11.dp)) {
+                row.forEach { digit ->
+                    Box(Modifier.size(78.dp).clip(RoundedCornerShape(20.dp)).background(Card).border(1.dp, Hairline, RoundedCornerShape(20.dp)).clickable {
+                        when (digit) { "⌫" -> delete(); "✓" -> unlock(); else -> add(digit) }
+                    }, contentAlignment = Alignment.Center) {
+                        Text(digit, color = if (digit == "✓") Gold else Color.White, fontSize = 22.sp)
+                    }
+                }
+            }
+        }
+        TextButton(onClick = back) { Text("Back to calculator", color = Cyan) }
+        Text("PHASE 1 VISUAL FLOW • AUTHENTICATION IS NOT YET ENABLED", color = Muted, fontSize = 9.sp, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun VaultPage(page: Page, navigate: (Page) -> Unit, back: () -> Unit) {
+    val features = listOf(
+        Feature("Photos", "Private image library", Icons.Rounded.PhotoLibrary, Page.PHOTOS),
+        Feature("Videos", "Private video library", Icons.Rounded.VideoLibrary, Page.VIDEOS),
+        Feature("Apps Lock", "Supported app protection", Icons.Rounded.Apps, Page.APPS),
+        Feature("Documents", "Private file collection", Icons.Rounded.Folder, Page.FILES),
+        Feature("Security", "Protection controls", Icons.Rounded.Security, Page.SECURITY),
+        Feature("Recovery", "Recovery preferences", Icons.Rounded.Restore, Page.RECOVERY),
+        Feature("Settings", "Personalize your vault", Icons.Rounded.Settings, Page.SETTINGS)
+    )
+    Column(Modifier.fillMaxSize().background(Void).padding(21.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = back) { Icon(Icons.Rounded.ArrowBack, null, tint = Gold) }
+            Column(Modifier.weight(1f)) {
+                Text(if (page == Page.HOME) "YOUR PRIVATE SPACE" else "CALCULATOR VAULT VIP", color = Muted, fontSize = 9.sp, letterSpacing = 1.5.sp)
+                Text(page.heading, color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+            }
+            Icon(Icons.Rounded.VerifiedUser, null, tint = Cyan, modifier = Modifier.size(25.dp))
+        }
+        Spacer(Modifier.height(18.dp))
+        if (page == Page.HOME) {
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(25.dp)).background(Brush.linearGradient(listOf(Color(0xFF30250A), Card, Color(0xFF06262B)))).border(1.dp, Gold.copy(.25f), RoundedCornerShape(25.dp)).padding(20.dp)) {
+                Column {
+                    Text("WELCOME TO YOUR VAULT", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Text("Your privacy.
+Your space.", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold, lineHeight = 31.sp)
+                    Text("A considered home for the things you keep personal.", color = Muted, fontSize = 11.sp)
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+            Text("EXPLORE YOUR VAULT", color = Muted, fontSize = 10.sp, letterSpacing = 1.5.sp)
+            Spacer(Modifier.height(11.dp))
+            LazyVerticalGrid(columns = GridCells.Fixed(2), verticalArrangement = Arrangement.spacedBy(11.dp), horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                items(features) { feature -> FeatureCard(feature) { navigate(feature.page) } }
+            }
+        } else DetailContent(page)
+    }
+}
+
+@Composable
+private fun FeatureCard(feature: Feature, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(21.dp)).background(Card).border(1.dp, Hairline, RoundedCornerShape(21.dp)).clickable { onClick() }.padding(15.dp)) {
+        Box(Modifier.size(43.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF29220B)), contentAlignment = Alignment.Center) {
+            Icon(feature.icon, null, tint = if (feature.page == Page.SECURITY) Cyan else Gold, modifier = Modifier.size(22.dp))
+        }
+        Spacer(Modifier.height(13.dp))
+        Text(feature.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(feature.caption, color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+        Spacer(Modifier.height(8.dp))
+        Text("EXPLORE  →", color = Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+    }
+}
+
+@Composable
+private fun DetailContent(page: Page) {
+    val media = page == Page.PHOTOS || page == Page.VIDEOS || page == Page.FILES
+    val heading = when (page) {
+        Page.PHOTOS -> "Your private moments"
+        Page.VIDEOS -> "Your personal library"
+        Page.APPS -> "Choose apps to protect"
+        Page.FILES -> "Your important files"
+        Page.SECURITY -> "Protection overview"
+        Page.RECOVERY -> "Plan a safe recovery path"
+        else -> "Make your vault yours"
+    }
+    val description = when (page) {
+        Page.PHOTOS, Page.VIDEOS -> "A dedicated space for personal media, organized for private viewing."
+        Page.APPS -> "Review installed apps and choose supported protection options."
+        Page.FILES -> "A calm, organized home for personal documents."
+        Page.SECURITY -> "Review PIN, biometrics, auto-lock and privacy controls."
+        Page.RECOVERY -> "Review recovery and backup choices before storing important files."
+        else -> "Personalize the experience and privacy preferences."
+    }
+    Spacer(Modifier.height(20.dp))
+    Text(heading, color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(8.dp))
+    Text(description, color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+    Spacer(Modifier.height(22.dp))
+    if (media) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Card).border(1.dp, Hairline, RoundedCornerShape(24.dp)).padding(25.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(when (page) { Page.PHOTOS -> Icons.Rounded.PhotoLibrary; Page.VIDEOS -> Icons.Rounded.VideoLibrary; else -> Icons.Rounded.FolderOpen }, null, tint = Gold, modifier = Modifier.size(45.dp))
+            Spacer(Modifier.height(13.dp))
+            Text("Your private space starts here", color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text("Secure import and encrypted storage will be implemented in the dedicated vault phases.", color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center, lineHeight = 16.sp)
+        }
+    } else {
+        val rows = when (page) {
+            Page.APPS -> listOf("Protected apps", "Choose apps", "Unlock method", "Lock behavior")
+            Page.SECURITY -> listOf("Secret PIN", "Biometric unlock", "Automatic locking", "Privacy status")
+            Page.RECOVERY -> listOf("Recovery method", "Backup preferences", "Recovery guidance")
+            else -> listOf("Appearance", "Auto-lock", "Privacy", "About Calculator Vault VIP")
+        }
+        rows.forEachIndexed { index, label ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(17.dp)).background(Card).border(1.dp, Hairline, RoundedCornerShape(17.dp)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Tune, null, tint = if (index == 0) Gold else Cyan)
+                Spacer(Modifier.width(12.dp))
+                Text(label, color = Color.White, modifier = Modifier.weight(1f), fontSize = 13.sp)
+                Icon(Icons.Rounded.ChevronRight, null, tint = Muted)
+            }
+        }
+    }
+    Spacer(Modifier.height(18.dp))
+    Text("PHASE 1 DESIGN FOUNDATION • SECURITY FEATURES NOT YET ACTIVE", color = Muted, fontSize = 8.sp, letterSpacing = .7.sp)
+}
+
+private fun calculate(raw: String): String? {
+    return try {
+        val text = raw.replace("×", "*").replace("÷", "/").replace("−", "-")
+        val parts = Regex("(?<=[+*/-])|(?=[+*/-])").split(text).filter { it.isNotBlank() }
+        if (parts.isEmpty()) return null
+        val nums = mutableListOf<Double>()
+        val ops = mutableListOf<Char>()
+        parts.forEach { part -> if (part.length == 1 && part[0] in "+-*/") ops.add(part[0]) else nums.add(part.toDouble()) }
+        if (nums.size != ops.size + 1) return null
+        var i = 0
+        while (i < ops.size) {
+            if (ops[i] == '*' || ops[i] == '/') {
+                val v = if (ops[i] == '*') nums[i] * nums[i + 1] else nums[i] / nums[i + 1]
+                if (!v.isFinite()) return null
+                nums[i] = v; nums.removeAt(i + 1); ops.removeAt(i)
+            } else i++
+        }
+        var answer = nums.first()
+        ops.forEachIndexed { index, op -> answer = if (op == '+') answer + nums[index + 1] else answer - nums[index + 1] }
+        if (!answer.isFinite()) null else if (answer % 1.0 == 0.0) answer.toLong().toString() else answer.toString()
+    } catch (_: Exception) { null }
+}
