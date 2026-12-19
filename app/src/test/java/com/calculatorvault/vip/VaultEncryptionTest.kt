@@ -50,12 +50,14 @@ class VaultEncryptionTest {
         val crypto = testCipher()
 
         assertTrue(crypto.encrypt(ByteArrayInputStream("secret".toByteArray()), encrypted))
+        decrypted.writeText("keep-existing-data")
         val bytes = encrypted.readBytes()
         bytes[bytes.lastIndex] = (bytes.last().toInt() xor 0x01).toByte()
         encrypted.writeBytes(bytes)
 
         assertFalse(crypto.decrypt(encrypted, decrypted))
-        assertFalse(decrypted.exists())
+        assertTrue(decrypted.exists())
+        assertTrue(decrypted.readText() == "keep-existing-data")
     }
 
     @Test
