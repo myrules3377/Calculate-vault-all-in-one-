@@ -23,3 +23,10 @@ Each encrypted file contains a 4-byte version marker (`CVG1`), a random 12-byte 
 - Existing file migration happens when the corresponding vault is opened. Users should keep the app installed and avoid clearing app data during migration.
 - This phase does not claim to lock arbitrary third-party apps. Android restricts that capability for ordinary apps.
 - Android Keystore encryption must still be exercised on a physical Android device. CI compilation and JVM tests cannot prove hardware/device-specific Keystore behavior.
+
+
+## Storage mode update — 2026-12-19
+
+The app no longer encrypts newly imported vault media files. New photos, videos, audio and documents are copied directly into Android app-private storage to reduce CPU and I/O overhead during import, preview, playback and export. The app PIN remains a UI access gate; it is not file encryption. A rooted or otherwise compromised device, or someone who can access the app's private files, may be able to read these media files.
+
+Backward compatibility remains for older AES-GCM encrypted vault items: they can still be read and exported. New imports and restored backup media are stored without per-file encryption. Portable backup archives remain protected by the password entered by the user.
