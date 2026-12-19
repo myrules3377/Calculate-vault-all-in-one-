@@ -87,6 +87,19 @@ internal class DocumentsVaultRepository(private val context: Context) {
         else encryption.decryptToCache(document.file)
     }
 
+    fun saveEditedDocument(document: VaultDocument, editedFile: File): Boolean {
+        if (document.file.parentFile != vaultDirectory || !document.file.isFile || !editedFile.isFile) return false
+        if (runCatching { document.file.canonicalFile == editedFile.canonicalFile }.getOrDefault(false)) return true
+        val temp = File(vaultDirectory, document.file.name + ".edit-copying")
+        return try {
+            editedFile.copyTo(temp, overwrite = true)
+            replaceFileSafely(temp, document.file)
+        } catch (_: Exception) {
+            temp.delete()
+            false
+        }
+    }
+
     suspend fun deleteDocument(document: VaultDocument): Boolean = withContext(Dispatchers.IO) {
         document.file.parentFile == vaultDirectory && document.file.isFile && VaultRecycleBin(context).moveToTrash(if (document.file.extension.lowercase() in setOf("mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "wma")) "audios" else "documents", document.file)
     }
@@ -160,6 +173,7 @@ internal fun DocumentsVaultContent(onPickerStateChanged: (Boolean) -> Unit = {})
     var busy by remember { mutableStateOf(false) }
     var openingName by remember { mutableStateOf<String?>(null) }
     var viewerFile by remember { mutableStateOf<File?>(null) }
+    var viewerDocument by remember { mutableStateOf<VaultDocument?>(null) }
     var message by remember { mutableStateOf("Imported copies are kept in this app's private storage.") }
 
     fun refresh() { scope.launch { documents = repository.listDocuments() } }
@@ -198,7 +212,13 @@ internal fun DocumentsVaultContent(onPickerStateChanged: (Boolean) -> Unit = {})
     }
 
     viewerFile?.let { file ->
-        VaultDocumentViewer(file = file, onClose = { viewerFile = null }, onMessage = { message = it })
+        val activeDocument = viewerDocument
+        VaultDocumentViewer(
+            file = file,
+            onClose = { viewerFile = null; viewerDocument = null },
+            onSave = { edited -> activeDocument != null && repository.saveEditedDocument(activeDocument, edited) },
+            onMessage = { message = it }
+        )
     }
 
     Column(Modifier.fillMaxWidth()) {
@@ -257,6 +277,7 @@ internal fun DocumentsVaultContent(onPickerStateChanged: (Boolean) -> Unit = {})
                                 if (readyFile == null) {
                                     message = "Could not prepare this document. The file may be damaged."
                                 } else {
+                                    viewerDocument = document
                                     viewerFile = readyFile
                                 }
                             } catch (e: Exception) {
