@@ -88,6 +88,8 @@ private fun VaultApp() {
     var output by remember { mutableStateOf("0") }
     val history = remember { mutableStateListOf<String>() }
 
+    LaunchedEffect(Unit) { VaultEncryption(context).clearPreviewCache() }
+
     fun resetToCalculator() {
         page = navigation.reset()
         pin = ""
@@ -111,8 +113,9 @@ private fun VaultApp() {
     val latestPage by rememberUpdatedState(page)
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP && latestPage != Page.CALCULATOR && !pickerInProgress && VaultSettings(context).autoLockEnabled) {
-                resetToCalculator()
+            if (event == Lifecycle.Event.ON_STOP && latestPage != Page.CALCULATOR && !pickerInProgress) {
+                VaultEncryption(context).clearPreviewCache()
+                if (VaultSettings(context).autoLockEnabled) resetToCalculator()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
