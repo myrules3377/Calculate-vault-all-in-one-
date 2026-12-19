@@ -56,7 +56,9 @@ internal class VaultBackupManager(private val context: Context) {
                         val clear = File(work, "clear-${UUID.randomUUID()}")
                         try {
                             check(encryption.decrypt(source, clear)) { "Could not read a $category vault item." }
-                            output.putNextEntry(ZipEntry("$category/${source.name}"))
+                            val audioExtensions = setOf("mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "wma")
+                            val backupCategory = if (category == "documents" && source.extension.lowercase() in audioExtensions) "audios" else category
+                            output.putNextEntry(ZipEntry("$backupCategory/${source.name}"))
                             FileInputStream(clear).use { it.copyTo(output) }
                             output.closeEntry()
                             exportedCount++
