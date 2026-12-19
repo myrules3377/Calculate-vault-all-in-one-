@@ -7,6 +7,9 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.CipherInputStream
@@ -26,6 +29,10 @@ internal class VaultEncryption(
     companion object {
         private const val KEY_ALIAS = "calculator_vault_file_key_v1"
         private val MAGIC = byteArrayOf(0x43, 0x56, 0x47, 0x31) // CVG1
+        private val CHUNK_MAGIC = byteArrayOf(0x43, 0x56, 0x47, 0x32) // CVG2
+        internal const val CHUNK_SIZE = 1024 * 1024
+        internal const val CHUNK_HEADER_SIZE = 24
+        internal const val CHUNK_TAG_SIZE = 16
         private const val IV_LENGTH = 12
         private const val TAG_BITS = 128
     }
@@ -53,7 +60,7 @@ internal class VaultEncryption(
         return try {
             FileInputStream(file).use { input ->
                 val header = ByteArray(MAGIC.size)
-                if (!readFully(input, header)) false else header.contentEquals(MAGIC)
+                if (!readFully(input, header)) false else header.contentEquals(MAGIC) || header.contentEquals(CHUNK_MAGIC)
             }
         } catch (_: Exception) { false }
     }
@@ -82,6 +89,7 @@ internal class VaultEncryption(
     }
 
     fun decrypt(encryptedFile: File, destination: File): Boolean {
+        if (isChunked(encryptedFile)) return decryptChunkedToFile(encryptedFile, destination)
         val temp = File(destination.parentFile, destination.name + ".decrypting")
         return try {
             FileInputStream(encryptedFile).use { raw ->
@@ -97,6 +105,114 @@ internal class VaultEncryption(
                 }
             }
             // An authenticated empty file is valid; the GCM tag still proves integrity.
+            replaceFileSafely(temp, destination).also { if (!it) temp.delete() }
+        } catch (_: Exception) {
+            temp.delete()
+            false
+        }
+    }
+
+
+    internal data class ChunkedInfo(val chunkSize: Int, val plainLength: Long, val noncePrefix: ByteArray) {
+        val chunkCount: Long get() = if (plainLength == 0L) 0L else (plainLength + chunkSize - 1) / chunkSize
+    }
+
+    fun isChunked(file: File): Boolean = try {
+        RandomAccessFile(file, "r").use { raf ->
+            val magic = ByteArray(4)
+            raf.readFully(magic)
+            magic.contentEquals(CHUNK_MAGIC)
+        }
+    } catch (_: Exception) { false }
+
+    internal fun chunkedInfo(file: File): ChunkedInfo {
+        RandomAccessFile(file, "r").use { raf ->
+            val magic = ByteArray(4); raf.readFully(magic)
+            require(magic.contentEquals(CHUNK_MAGIC)) { "Unsupported vault video format" }
+            val size = raf.readInt()
+            val length = raf.readLong()
+            val prefix = ByteArray(8); raf.readFully(prefix)
+            require(size in 64 * 1024..4 * 1024 * 1024 && length >= 0L) { "Invalid chunked vault header" }
+            val count = if (length == 0L) 0L else (length + size - 1) / size
+            val expected = CHUNK_HEADER_SIZE.toLong() + length + count * CHUNK_TAG_SIZE
+            require(raf.length() == expected) { "Incomplete or damaged encrypted video" }
+            return ChunkedInfo(size, length, prefix)
+        }
+    }
+
+    fun encryptChunked(input: InputStream, destination: File): Boolean {
+        val temp = File(destination.parentFile, destination.name + ".encrypting")
+        return try {
+            destination.parentFile?.let { if (!it.exists() && !it.mkdirs()) return false }
+            val prefix = ByteArray(8).also { java.security.SecureRandom().nextBytes(it) }
+            val buffer = ByteArray(CHUNK_SIZE)
+            var total = 0L
+            FileOutputStream(temp).use { output ->
+                output.write(CHUNK_MAGIC)
+                output.write(ByteBuffer.allocate(12).order(ByteOrder.BIG_ENDIAN).putInt(CHUNK_SIZE).putLong(-1L).array())
+                output.write(prefix)
+                var index = 0L
+                while (true) {
+                    var count = 0
+                    while (count < buffer.size) {
+                        val n = input.read(buffer, count, buffer.size - count)
+                        if (n < 0) break
+                        if (n == 0) continue
+                        count += n
+                    }
+                    if (count == 0) break
+                    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                    val nonce = ByteBuffer.allocate(12).put(prefix).putInt(index.toInt()).array()
+                    cipher.init(Cipher.ENCRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, nonce))
+                    cipher.updateAAD(ByteBuffer.allocate(8).putLong(index).array())
+                    output.write(cipher.doFinal(buffer, 0, count))
+                    total += count
+                    index++
+                    if (count < buffer.size) break
+                }
+            }
+            RandomAccessFile(temp, "rw").use { raf ->
+                raf.seek(8L)
+                raf.writeLong(total)
+                raf.fd.sync()
+            }
+            val info = chunkedInfo(temp)
+            if (info.plainLength != total) { temp.delete(); false }
+            else replaceFileSafely(temp, destination).also { if (!it) temp.delete() }
+        } catch (_: Exception) {
+            temp.delete()
+            false
+        }
+    }
+
+    internal fun decryptChunk(file: File, info: ChunkedInfo, index: Long): ByteArray {
+        require(index in 0 until info.chunkCount) { "Invalid video chunk" }
+        val plainOffset = index * info.chunkSize
+        val plainCount = minOf(info.chunkSize.toLong(), info.plainLength - plainOffset).toInt()
+        val encrypted = ByteArray(plainCount + CHUNK_TAG_SIZE)
+        val physicalOffset = CHUNK_HEADER_SIZE.toLong() + index * (info.chunkSize.toLong() + CHUNK_TAG_SIZE)
+        RandomAccessFile(file, "r").use { raf ->
+            raf.seek(physicalOffset)
+            raf.readFully(encrypted)
+        }
+        val nonce = ByteBuffer.allocate(12).put(info.noncePrefix).putInt(index.toInt()).array()
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, nonce))
+        cipher.updateAAD(ByteBuffer.allocate(8).putLong(index).array())
+        return cipher.doFinal(encrypted)
+    }
+
+    private fun decryptChunkedToFile(encryptedFile: File, destination: File): Boolean {
+        val temp = File(destination.parentFile, destination.name + ".decrypting")
+        return try {
+            val info = chunkedInfo(encryptedFile)
+            FileOutputStream(temp).use { output ->
+                var index = 0L
+                while (index < info.chunkCount) {
+                    output.write(decryptChunk(encryptedFile, info, index))
+                    index++
+                }
+            }
             replaceFileSafely(temp, destination).also { if (!it) temp.delete() }
         } catch (_: Exception) {
             temp.delete()
