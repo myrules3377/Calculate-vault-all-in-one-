@@ -549,7 +549,7 @@ private fun DetailContent(page: Page, setPickerInProgress: (Boolean) -> Unit) {
         else -> "Make your vault yours"
     }
     val description = when (page) {
-        Page.SECURITY -> "Your vault uses a device PIN and Android Keystore-backed file encryption."
+        Page.SECURITY -> "Your vault uses a PIN lock. Media files are stored without individual file encryption for faster access."
         Page.RECOVERY -> "Create a password-protected backup before changing or resetting your phone."
         else -> "Control how your private space behaves."
     }
@@ -562,8 +562,8 @@ private fun DetailContent(page: Page, setPickerInProgress: (Boolean) -> Unit) {
         Page.SECURITY -> {
             listOf(
                 "PIN protection" to "Salted PBKDF2-HMAC-SHA256",
-                "Vault file encryption" to "AES-256-GCM authenticated encryption",
-                "Encryption key" to "Non-exportable Android Keystore key",
+                "Vault file encryption" to "Disabled — files are stored as-is",
+                "Storage boundary" to "Android app-private storage sandbox",
                 "Automatic cloud backup" to "Disabled to protect private files"
             ).forEach { (title, detail) ->
                 Column(Modifier.fillMaxWidth().padding(bottom = 9.dp).clip(RoundedCornerShape(17.dp))
@@ -592,7 +592,7 @@ private fun DetailContent(page: Page, setPickerInProgress: (Boolean) -> Unit) {
                 .border(1.dp, Hairline, RoundedCornerShape(20.dp)).padding(17.dp)) {
                 Text("DEVICE KEY WARNING", color = Gold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                 Spacer(Modifier.height(7.dp))
-                Text("Vault encryption keys stay inside this phone's Android Keystore. Copying encrypted vault files alone will not make them readable on another phone.",
+                Text("Vault media files are not individually encrypted. Protect your phone with a screen lock, keep your app PIN private, and use a password-protected backup when moving files.",
                     color = Color.White, fontSize = 12.sp, lineHeight = 18.sp)
                 Spacer(Modifier.height(10.dp))
                 Text("Never uninstall the app or reset the phone until a backup has been created and checked. Your PIN is not included in a portable backup.",
@@ -673,10 +673,10 @@ private fun DetailContent(page: Page, setPickerInProgress: (Boolean) -> Unit) {
                 color = Muted, fontSize = 10.sp
             )
             if (backupReminder) {
-                Text("REMINDER: Keep a recent encrypted backup in a safe location before resetting or replacing this phone.",
+                Text("REMINDER: Keep a recent password-protected backup in a safe location before resetting or replacing this phone.",
                     color = Gold, fontSize = 10.sp, lineHeight = 15.sp)
             }
-            Text("The archive is password-encrypted. Restore creates a dated folder inside this app and keeps existing vault files untouched. Your PIN is not included; the destination device uses its own Android Keystore key.",
+            Text("The backup archive is password-encrypted. Restored media is stored without individual file encryption in this app's private storage. Your PIN is not included.",
                 color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
         }
         Page.SETTINGS -> {
@@ -701,7 +701,7 @@ private fun DetailContent(page: Page, setPickerInProgress: (Boolean) -> Unit) {
             )
             Spacer(Modifier.height(16.dp))
             Text("ABOUT CALCULATOR VAULT VIP", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Text("Offline-first private storage. Automatic Android cloud backup remains disabled. Keep your device secure and maintain a separate encrypted backup.",
+            Text("Offline-first private storage. Vault media files are not individually encrypted. Automatic Android cloud backup remains disabled; protect your phone and keep a password-protected backup.",
                 color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
         }
         else -> Unit
