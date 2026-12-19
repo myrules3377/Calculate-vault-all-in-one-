@@ -8,7 +8,6 @@ import android.os.Build
 import android.net.Uri
 import android.app.Activity
 import android.content.IntentSender
-import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.LruCache
 import android.webkit.MimeTypeMap
@@ -59,7 +58,7 @@ internal fun buildHideOriginalsRequest(context: Context, sourceUris: List<Uri>):
     val mediaUris = sourceUris.mapNotNull { uri ->
         runCatching {
             if (uri.authority == MediaStore.AUTHORITY) uri
-            else DocumentsContract.getMediaUri(context, uri)
+            else MediaStore.getMediaUri(context, uri)
         }.getOrNull()
     }.distinct()
     if (mediaUris.isEmpty() || mediaUris.size != sourceUris.distinct().size) return null to (sourceUris.size - mediaUris.size)
