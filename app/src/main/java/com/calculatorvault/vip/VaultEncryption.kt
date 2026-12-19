@@ -217,6 +217,34 @@ internal class VaultEncryption(
         return cipher.doFinal(encrypted)
     }
 
+    /** Decrypts a vault item directly to a caller-owned output stream without a plaintext temp file. */
+    fun decryptToOutputStream(encryptedFile: File, output: java.io.OutputStream): Boolean {
+        if (!isEncrypted(encryptedFile)) return false
+        return try {
+            if (isChunked(encryptedFile)) {
+                val info = chunkedInfo(encryptedFile)
+                var index = 0L
+                while (index < info.chunkCount) {
+                    output.write(decryptChunk(encryptedFile, info, index))
+                    index++
+                }
+            } else {
+                FileInputStream(encryptedFile).use { raw ->
+                    val magic = ByteArray(MAGIC.size)
+                    require(readFully(raw, magic) && magic.contentEquals(MAGIC)) { "Invalid vault file" }
+                    val iv = ByteArray(IV_LENGTH)
+                    require(readFully(raw, iv)) { "Invalid vault header" }
+                    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                    cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, iv))
+                    CipherInputStream(raw, cipher).use { decrypted -> decrypted.copyTo(output, 256 * 1024) }
+                }
+            }
+            output.flush()
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
     private fun decryptChunkedToFile(encryptedFile: File, destination: File): Boolean {
         val temp = File(destination.parentFile, destination.name + ".decrypting")
         return try {
