@@ -112,8 +112,6 @@ internal class PhotoVaultRepository(private val context: Context) {
                     inScaled = false
                 }
                 BitmapFactory.decodeFile(clearFile.absolutePath, options)
-            } finally {
-                clearFile.delete()
             }
         }
     }
