@@ -419,7 +419,7 @@ private fun VaultPage(page: Page, navigate: (Page) -> Unit, back: () -> Unit) {
             }
         } else {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-                when (page) { Page.PHOTOS -> PhotoVaultContent(); Page.VIDEOS -> VideoVaultContent(); Page.APPS -> AppsLockContent(); else -> DetailContent(page) }
+                when (page) { Page.PHOTOS -> PhotoVaultContent(); Page.VIDEOS -> VideoVaultContent(); Page.APPS -> AppsLockContent(); Page.FILES -> DocumentsVaultContent(); else -> DetailContent(page) }
             }
         }
         VaultBottomNavigation(current = page, navigate = navigate)
