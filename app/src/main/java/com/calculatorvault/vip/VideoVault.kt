@@ -298,7 +298,7 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
             }
         }
         Spacer(Modifier.height(12.dp))
-        Text("Videos are encrypted with AES-256-GCM. A temporary app-private playback copy is removed when the player closes. Original gallery videos are not deleted.",
+        Text("Videos use authenticated AES-256-GCM encryption. New-format videos stream without a full plaintext playback copy; older vault videos are securely converted on first play. Original gallery videos are not deleted.",
             color = Color(0xFF9A9AA8), fontSize = 10.sp, lineHeight = 15.sp)
     }
 
