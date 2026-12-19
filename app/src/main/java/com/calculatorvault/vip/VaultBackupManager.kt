@@ -16,9 +16,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Portable backup: decrypts each device-bound vault file, places it in a ZIP,
- * then encrypts the complete archive with a user password. Restore stages and
- * encrypts every item with this device's Keystore key before committing files.
+ * Portable backup: copies app-private vault items into a ZIP, then protects the
+ * archive with the password chosen by the user. Restore stages plain files.
  */
 internal class VaultBackupManager(private val context: Context) {
     private val encryption = VaultEncryption(context)
@@ -51,8 +50,8 @@ internal class VaultBackupManager(private val context: Context) {
                 output.closeEntry()
                 roots.forEach { (category, directory) ->
                     if (!directory.exists()) return@forEach
-                    require(encryption.migrateDirectory(directory)) { "Could not prepare $category vault." }
-                    directory.listFiles()?.filter { it.isFile && encryption.isEncrypted(it) }?.forEach { source ->
+                    require(encryption.migrateDirectory(directory, migratePlaintext = false)) { "Could not prepare $category vault." }
+                    directory.listFiles()?.filter { it.isFile && !it.name.endsWith(".replace-backup") }?.forEach { source ->
                         val clear = File(work, "clear-${UUID.randomUUID()}")
                         try {
                             check(encryption.decrypt(source, clear)) { "Could not read a $category vault item." }
