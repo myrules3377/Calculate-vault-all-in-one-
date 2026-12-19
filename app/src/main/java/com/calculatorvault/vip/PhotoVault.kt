@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
-import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -78,19 +77,6 @@ internal class PhotoVaultRepository(private val context: Context) {
         photo.file.parentFile == vaultDirectory && photo.file.delete()
     }
 
-    fun displayName(photo: VaultPhoto): String {
-        val uri = Uri.fromFile(photo.file)
-        return queryDisplayName(uri) ?: "Private photo"
-    }
-
-    private fun queryDisplayName(uri: Uri): String? = try {
-        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-            ?.use { cursor ->
-                if (cursor.moveToFirst()) cursor.getString(0) else null
-            }
-    } catch (_: Exception) {
-        null
-    }
 }
 
 @Composable
