@@ -9,7 +9,7 @@ import javax.crypto.spec.PBEKeySpec
 /**
  * Stores a salted, slow password hash. The PIN itself is never persisted.
  * This is an access gate, not a substitute for the Keystore-backed file
- * encryption planned for the dedicated security phase.
+ * encryption is provided separately by VaultEncryption.
  */
 internal class PinCredentialStore(context: Context) {
     private val preferences = context.getSharedPreferences("vault_pin_credentials", Context.MODE_PRIVATE)
