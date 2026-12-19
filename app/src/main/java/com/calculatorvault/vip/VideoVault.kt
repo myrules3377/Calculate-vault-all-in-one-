@@ -81,7 +81,7 @@ internal class VideoVaultRepository(private val context: Context) {
     }
 
     suspend fun deleteVideo(video: VaultVideo): Boolean = withContext(Dispatchers.IO) {
-        video.file.parentFile == vaultDirectory && encryption.isEncrypted(video.file) && video.file.delete()
+        video.file.parentFile == vaultDirectory && encryption.isEncrypted(video.file) && VaultRecycleBin(context).moveToTrash("videos", video.file)
     }
 
     suspend fun decryptForPlayback(video: VaultVideo): File? = withContext(Dispatchers.IO) {
