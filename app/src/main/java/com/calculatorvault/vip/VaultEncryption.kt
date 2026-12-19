@@ -67,7 +67,7 @@ internal class VaultEncryption(
             FileOutputStream(temp).use { raw ->
                 raw.write(MAGIC)
                 raw.write(cipher.iv)
-                CipherOutputStream(raw, cipher).use { encrypted -> input.copyTo(encrypted) }
+                CipherOutputStream(raw, cipher).use { encrypted -> input.copyTo(encrypted, 256 * 1024) }
             }
             if (temp.length() < MAGIC.size + IV_LENGTH + 16) {
                 temp.delete()
@@ -93,7 +93,7 @@ internal class VaultEncryption(
                 cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, iv))
                 destination.parentFile?.let { if (!it.exists() && !it.mkdirs()) return false }
                 FileOutputStream(temp).use { output ->
-                    CipherInputStream(raw, cipher).use { decrypted -> decrypted.copyTo(output) }
+                    CipherInputStream(raw, cipher).use { decrypted -> decrypted.copyTo(output, 256 * 1024) }
                 }
             }
             // An authenticated empty file is valid; the GCM tag still proves integrity.
@@ -165,8 +165,19 @@ internal class VaultEncryption(
     fun decryptToCache(file: File): File? {
         val appContext = context ?: return null
         val cache = File(appContext.cacheDir, "vault-preview")
+        if (!cache.exists() && !cache.mkdirs()) return null
         val output = File(cache, file.name + ".clear")
+        val marker = File(cache, file.name + ".verified")
+        val sourceStamp = "${file.length()}:${file.lastModified()}"
+        if (output.isFile && marker.isFile && runCatching { marker.readText() == sourceStamp }.getOrDefault(false)) return output
+        output.delete()
+        marker.delete()
         if (!decrypt(file, output)) return null
-        return output
+        return try { marker.writeText(sourceStamp); output } catch (_: Exception) { output.delete(); null }
+    }
+
+    fun clearPreviewCache() {
+        val appContext = context ?: return
+        File(appContext.cacheDir, "vault-preview").deleteRecursively()
     }
 }
