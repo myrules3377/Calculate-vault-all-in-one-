@@ -64,15 +64,50 @@ private fun VaultApp() {
     val history = remember { mutableStateListOf<String>() }
 
     fun key(value: String) {
+        val operators = listOf("+", "−", "×", "÷")
         when (value) {
             "AC" -> { expression = "0"; output = "0" }
-            "DEL" -> expression = expression.dropLast(1).ifEmpty { "0" }
+            "DEL" -> { expression = expression.dropLast(1).ifEmpty { "0" }; output = expression }
             "=" -> {
                 val answer = calculate(expression)
-                if (answer != null) { output = answer; history.add(0, "$expression = $answer"); expression = answer }
-                else output = "Error"
+                if (answer != null) {
+                    output = answer
+                    history.add(0, "$expression = $answer")
+                    if (history.size > 8) history.removeAt(history.lastIndex)
+                    expression = answer
+                } else output = "Error"
             }
-            else -> expression = if (expression == "0") value else expression + value
+            "%" -> {
+                if (expression.lastOrNull()?.isDigit() == true || expression.endsWith(".")) expression += "%"
+                output = expression
+            }
+            "±" -> {
+                val start = expression.indexOfLast { it in "+−×÷" } + 1
+                val token = expression.substring(start)
+                expression = when {
+                    token.startsWith("-") -> expression.removeRange(start, start + 1)
+                    token.isNotEmpty() && token != "0" -> expression.substring(0, start) + "-" + token
+                    else -> expression
+                }
+                output = expression
+            }
+            "." -> {
+                val start = expression.indexOfLast { it in "+−×÷" } + 1
+                if (!expression.substring(start).contains(".")) {
+                    expression = if (expression.lastOrNull()?.isDigit() == true) expression + "." else expression + "0."
+                }
+                output = expression
+            }
+            in operators -> {
+                expression = if (expression.lastOrNull()?.toString() in operators) {
+                    expression.dropLast(1) + value
+                } else expression + value
+                output = expression
+            }
+            else -> {
+                expression = if (expression == "0" || output == "Error") value else expression + value
+                output = expression
+            }
         }
     }
 
@@ -268,25 +303,70 @@ private fun DetailContent(page: Page) {
     Text("PHASE 1 DESIGN FOUNDATION • SECURITY FEATURES NOT YET ACTIVE", color = Muted, fontSize = 8.sp, letterSpacing = .7.sp)
 }
 
-private fun calculate(raw: String): String? {
+internal fun calculate(raw: String): String? {
     return try {
-        val text = raw.replace("×", "*").replace("÷", "/").replace("−", "-")
-        val parts = Regex("(?<=[+*/-])|(?=[+*/-])").split(text).filter { it.isNotBlank() }
-        if (parts.isEmpty()) return null
-        val nums = mutableListOf<Double>()
-        val ops = mutableListOf<Char>()
-        parts.forEach { part -> if (part.length == 1 && part[0] in "+-*/") ops.add(part[0]) else nums.add(part.toDouble()) }
-        if (nums.size != ops.size + 1) return null
-        var i = 0
-        while (i < ops.size) {
-            if (ops[i] == '*' || ops[i] == '/') {
-                val v = if (ops[i] == '*') nums[i] * nums[i + 1] else nums[i] / nums[i + 1]
-                if (!v.isFinite()) return null
-                nums[i] = v; nums.removeAt(i + 1); ops.removeAt(i)
-            } else i++
-        }
-        var answer = nums.first()
-        ops.forEachIndexed { index, op -> answer = if (op == '+') answer + nums[index + 1] else answer - nums[index + 1] }
-        if (!answer.isFinite()) null else if (answer % 1.0 == 0.0) answer.toLong().toString() else answer.toString()
+        val parser = CalculatorExpressionParser(raw.replace("×", "*").replace("÷", "/").replace("−", "-"))
+        val result = parser.parse()
+        if (!result.isFinite()) null
+        else java.math.BigDecimal.valueOf(result).stripTrailingZeros().toPlainString()
     } catch (_: Exception) { null }
+}
+
+private class CalculatorExpressionParser(private val source: String) {
+    private var index = 0
+
+    fun parse(): Double {
+        val value = expression()
+        if (index != source.length) throw IllegalArgumentException("Unexpected input")
+        return value
+    }
+
+    private fun expression(): Double {
+        var value = term()
+        while (index < source.length) {
+            value = when (source[index]) {
+                '+' -> { index++; value + term() }
+                '-' -> { index++; value - term() }
+                else -> return value
+            }
+        }
+        return value
+    }
+
+    private fun term(): Double {
+        var value = factor()
+        while (index < source.length) {
+            value = when (source[index]) {
+                '*' -> { index++; value * factor() }
+                '/' -> {
+                    index++
+                    val divisor = factor()
+                    if (divisor == 0.0) throw ArithmeticException("Division by zero")
+                    value / divisor
+                }
+                else -> return value
+            }
+        }
+        return value
+    }
+
+    private fun factor(): Double {
+        if (index >= source.length) throw IllegalArgumentException("Missing number")
+        if (source[index] == '+') { index++; return factor() }
+        if (source[index] == '-') { index++; return -factor() }
+        val start = index
+        var decimalSeen = false
+        while (index < source.length) {
+            val ch = source[index]
+            if (ch.isDigit()) index++
+            else if (ch == '.' && !decimalSeen) { decimalSeen = true; index++ }
+            else break
+        }
+        if (start == index) throw IllegalArgumentException("Invalid number")
+        val number = source.substring(start, index).toDouble()
+        return if (index < source.length && source[index] == '%') {
+            index++
+            number / 100.0
+        } else number
+    }
 }
