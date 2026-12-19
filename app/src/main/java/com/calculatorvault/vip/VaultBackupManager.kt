@@ -51,17 +51,25 @@ internal class VaultBackupManager(private val context: Context) {
                 roots.forEach { (category, directory) ->
                     if (!directory.exists()) return@forEach
                     require(encryption.migrateDirectory(directory, migratePlaintext = false)) { "Could not prepare $category vault." }
-                    directory.listFiles()?.filter { it.isFile && !it.name.endsWith(".replace-backup") }?.forEach { source ->
-                        val clear = File(work, "clear-${UUID.randomUUID()}")
-                        try {
-                            check(encryption.decrypt(source, clear)) { "Could not read a $category vault item." }
-                            val audioExtensions = setOf("mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "wma")
-                            val backupCategory = if (category == "documents" && source.extension.lowercase() in audioExtensions) "audios" else category
-                            output.putNextEntry(ZipEntry("$backupCategory/${source.name}"))
-                            FileInputStream(clear).use { it.copyTo(output) }
-                            output.closeEntry()
-                            exportedCount++
-                        } finally { clear.delete() }
+                    directory.listFiles()?.filter {
+                        it.isFile && !it.name.endsWith(".replace-backup") &&
+                            !it.name.endsWith(".copying") && !it.name.endsWith(".encrypting") &&
+                            !it.name.endsWith(".decrypting")
+                    }?.forEach { source ->
+                        val audioExtensions = setOf("mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "wma")
+                        val backupCategory = if (category == "documents" && source.extension.lowercase() in audioExtensions) "audios" else category
+                        output.putNextEntry(ZipEntry("$backupCategory/${source.name}"))
+                        if (encryption.isEncrypted(source)) {
+                            val clear = File(work, "clear-${UUID.randomUUID()}")
+                            try {
+                                check(encryption.decrypt(source, clear)) { "Could not read a $category vault item." }
+                                FileInputStream(clear).use { it.copyTo(output) }
+                            } finally { clear.delete() }
+                        } else {
+                            FileInputStream(source).use { it.copyTo(output) }
+                        }
+                        output.closeEntry()
+                        exportedCount++
                     }
                 }
             }
@@ -126,12 +134,7 @@ internal class VaultBackupManager(private val context: Context) {
                                     output.write(buffer, 0, n)
                                 }
                             }
-                            val encryptedStage = File(staging, "${UUID.randomUUID()}.enc")
-                            FileInputStream(stagedFile).use { clear ->
-                                check(encryption.copyUnencrypted(clear, encryptedStage)) { "Could not stage a restored file." }
-                            }
-                            stagedFile.delete()
-                            staged[entry.name] = encryptedStage
+                            staged[entry.name] = stagedFile
                         }
                     }
                     input.closeEntry()
@@ -146,7 +149,7 @@ internal class VaultBackupManager(private val context: Context) {
             if (session.exists()) session = File(restoresDirectory, stamp + "_" + UUID.randomUUID().toString().take(8))
             require(session.mkdirs()) { "Could not create dated restore folder." }
 
-            // Commit only after every archive entry has been validated and encrypted.
+            // Commit only after every archive entry has been validated and staged.
             staged.forEach { (archivePath, encryptedFile) ->
                 val category = archivePath.substringBefore('/')
                 val originalName = archivePath.substringAfter('/')
