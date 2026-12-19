@@ -96,12 +96,8 @@ internal class VaultEncryption(
                     CipherInputStream(raw, cipher).use { decrypted -> decrypted.copyTo(output) }
                 }
             }
-            if (temp.length() == 0L) {
-                temp.delete()
-                false
-            } else {
-                replaceFileSafely(temp, destination).also { if (!it) temp.delete() }
-            }
+            // An authenticated empty file is valid; the GCM tag still proves integrity.
+            replaceFileSafely(temp, destination).also { if (!it) temp.delete() }
         } catch (_: Exception) {
             temp.delete()
             false
