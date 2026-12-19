@@ -11,7 +11,7 @@ Establishes the AMOLED black, Royal Gold and Electric Cyan design system and a n
 Kotlin, Jetpack Compose, Material 3 and AndroidX Activity Compose. minSdk 26; targetSdk 35.
 
 ## Build
-Run `./gradlew :app:assembleDebug` in an environment with Gradle installed, or open in Android Studio.
+Run `gradle :app:testDebugUnitTest :app:assembleDebug` in an environment with Gradle 8.9 installed, or use the GitHub Actions workflow to build and download the debug APK.
 
 
 ## Verification
