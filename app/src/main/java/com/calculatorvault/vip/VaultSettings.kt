@@ -19,8 +19,18 @@ internal class VaultSettings(context: Context) {
         get() = preferences.getBoolean(KEY_BACKUP_REMINDER, true)
         set(value) { preferences.edit().putBoolean(KEY_BACKUP_REMINDER, value).apply() }
 
+    var lastBackupAt: Long
+        get() = preferences.getLong(KEY_LAST_BACKUP_AT, 0L)
+        set(value) { preferences.edit().putLong(KEY_LAST_BACKUP_AT, value).apply() }
+
+    var lastRestoreAt: Long
+        get() = preferences.getLong(KEY_LAST_RESTORE_AT, 0L)
+        set(value) { preferences.edit().putLong(KEY_LAST_RESTORE_AT, value).apply() }
+
     companion object {
         private const val KEY_AUTO_LOCK = "auto_lock_enabled"
         private const val KEY_BACKUP_REMINDER = "backup_reminder_enabled"
+        private const val KEY_LAST_BACKUP_AT = "last_backup_at"
+        private const val KEY_LAST_RESTORE_AT = "last_restore_at"
     }
 }
