@@ -307,7 +307,6 @@ internal fun VideoVaultContent(onPickerStateChanged: (Boolean) -> Unit = {}) {
                         TextButton(onClick = {
                             activeVideoView?.stopPlayback()
                             activeVideoView = null
-                            playbackFile?.delete()
                             playbackFile = null
                             selected = null
                         }) { Text("CLOSE", color = Color(0xFFFFD700), fontWeight = FontWeight.Bold) }
