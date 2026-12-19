@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -491,7 +492,8 @@ private fun DetailContent(page: Page) {
     val exportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) scope.launch {
             backupBusy = true
-            val result = backupManager.exportBackup(uri, backupPassword.toCharArray())
+            val secret = backupPassword.toCharArray()
+            val result = try { backupManager.exportBackup(uri, secret) } finally { secret.fill('\u0000') }
             backupMessage = result.fold(
                 { "Encrypted backup created. $it vault item(s) included. Keep your password safe." },
                 { "Backup failed: ${it.message ?: "unknown error"}" }
@@ -502,7 +504,8 @@ private fun DetailContent(page: Page) {
     val restorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             backupBusy = true
-            val result = backupManager.restoreBackup(uri, backupPassword.toCharArray())
+            val secret = backupPassword.toCharArray()
+            val result = try { backupManager.restoreBackup(uri, secret) } finally { secret.fill('\u0000') }
             backupMessage = result.fold(
                 { "Restore successful. $it item(s) added. Existing vault items were kept." },
                 { "Restore failed: ${it.message ?: "wrong password or damaged backup"}" }
@@ -579,6 +582,7 @@ private fun DetailContent(page: Page) {
                 onValueChange = { backupPassword = it },
                 label = { Text("Backup password (10+ characters)") },
                 singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
                 enabled = !backupBusy,
                 modifier = Modifier.fillMaxWidth(),
                 colors = OutlinedTextFieldDefaults.colors(
