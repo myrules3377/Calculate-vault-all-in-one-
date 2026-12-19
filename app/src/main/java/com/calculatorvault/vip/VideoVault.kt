@@ -41,10 +41,13 @@ internal fun isSupportedVideoMimeType(mimeType: String?): Boolean =
 
 internal class VideoVaultRepository(private val context: Context) {
     private val vaultDirectory = File(context.filesDir, "video-vault")
+    private val encryption = VaultEncryption(context)
 
     suspend fun listVideos(): List<VaultVideo> = withContext(Dispatchers.IO) {
+        if (!vaultDirectory.exists()) return@withContext emptyList()
+        if (!encryption.migrateDirectory(vaultDirectory)) return@withContext emptyList()
         vaultDirectory.listFiles()
-            ?.filter { it.isFile && it.length() > 0L }
+            ?.filter { it.isFile && it.length() > 0L && encryption.isEncrypted(it) }
             ?.sortedByDescending { it.lastModified() }
             ?.map(::VaultVideo)
             ?: emptyList()
@@ -62,8 +65,9 @@ internal class VideoVaultRepository(private val context: Context) {
             val destination = File(vaultDirectory, "${UUID.randomUUID()}.$extension")
             try {
                 val input = context.contentResolver.openInputStream(uri) ?: return@forEach
-                input.use { source -> destination.outputStream().use { target -> source.copyTo(target) } }
-                if (destination.length() > 0L) imported++ else destination.delete()
+                input.use { source ->
+                    if (encryption.encrypt(source, destination)) imported++ else destination.delete()
+                }
             } catch (_: Exception) {
                 destination.delete()
             }
@@ -72,7 +76,12 @@ internal class VideoVaultRepository(private val context: Context) {
     }
 
     suspend fun deleteVideo(video: VaultVideo): Boolean = withContext(Dispatchers.IO) {
-        video.file.parentFile == vaultDirectory && video.file.delete()
+        video.file.parentFile == vaultDirectory && encryption.isEncrypted(video.file) && video.file.delete()
+    }
+
+    suspend fun decryptForPlayback(video: VaultVideo): File? = withContext(Dispatchers.IO) {
+        if (video.file.parentFile != vaultDirectory || !encryption.isEncrypted(video.file)) null
+        else encryption.decryptToCache(video.file)
     }
 }
 
@@ -86,6 +95,7 @@ internal fun VideoVaultContent() {
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("Videos are copied into this app's private files area.") }
     var activeVideoView by remember { mutableStateOf<VideoView?>(null) }
+    var playbackFile by remember { mutableStateOf<File?>(null) }
 
     fun refresh() {
         scope.launch {
@@ -110,10 +120,15 @@ internal fun VideoVaultContent() {
     }
 
     LaunchedEffect(repository) { refresh() }
-    DisposableEffect(selected?.file?.absolutePath) {
+    LaunchedEffect(selected?.file?.absolutePath) {
+        playbackFile?.delete()
+        playbackFile = selected?.let { repository.decryptForPlayback(it) }
+    }
+    DisposableEffect(Unit) {
         onDispose {
             activeVideoView?.stopPlayback()
             activeVideoView = null
+            playbackFile?.delete()
         }
     }
 
@@ -145,26 +160,34 @@ internal fun VideoVaultContent() {
         selected?.let { video ->
             Text("NOW PLAYING", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(8.dp))
-            AndroidView(
-                factory = { viewContext ->
-                    VideoView(viewContext).also { player ->
-                        activeVideoView = player
-                        val controller = MediaController(viewContext)
-                        controller.setAnchorView(player)
-                        player.setMediaController(controller)
-                        player.setVideoPath(video.file.absolutePath)
-                        player.setOnPreparedListener { it.start() }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().height(210.dp)
-                    .clip(RoundedCornerShape(18.dp)).background(Color.Black)
-            )
+            if (playbackFile == null) {
+                Box(Modifier.fillMaxWidth().height(210.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = Color(0xFFFFD700))
+                }
+            } else {
+                AndroidView(
+                    factory = { viewContext ->
+                        VideoView(viewContext).also { player ->
+                            activeVideoView = player
+                            val controller = MediaController(viewContext)
+                            controller.setAnchorView(player)
+                            player.setMediaController(controller)
+                            player.setVideoPath(playbackFile!!.absolutePath)
+                            player.setOnPreparedListener { it.start() }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(210.dp)
+                        .clip(RoundedCornerShape(18.dp)).background(Color.Black)
+                )
+            }
             Spacer(Modifier.height(8.dp))
             Text(video.file.name, color = Color(0xFF9A9AA8), fontSize = 10.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             TextButton(onClick = {
                 activeVideoView?.stopPlayback()
                 activeVideoView = null
+                playbackFile?.delete()
+                playbackFile = null
                 selected = null
             }) { Text("CLOSE PLAYER", color = Color(0xFF00E5FF)) }
             Spacer(Modifier.height(8.dp))
