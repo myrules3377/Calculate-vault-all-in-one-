@@ -8,7 +8,8 @@ Establishes the AMOLED black, Royal Gold and Electric Cyan design system and a n
 **Scope honesty:** Phase 1 is the UI foundation. Real media import, file encryption, biometric authentication, recovery and app-lock enforcement are separate implementation phases. The UI does not claim these protections are active.
 
 ## Stack
-Kotlin, Jetpack Compose, Material 3, AndroidX Navigation. minSdk 26; targetSdk 35.
+Kotlin, Jetpack Compose, Material 3 and AndroidX Activity Compose. minSdk 26; targetSdk 35.
 
 ## Build
 Run `./gradlew :app:assembleDebug` in an environment with Gradle installed, or open in Android Studio.
+\n\n## Verification\nThe Android CI workflow runs calculator unit tests and assembles a debug APK on each push to `main`. A successful workflow is required before Phase 1 can be marked complete.\n
