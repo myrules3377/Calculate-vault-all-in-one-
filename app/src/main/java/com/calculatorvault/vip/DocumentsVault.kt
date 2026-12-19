@@ -83,7 +83,7 @@ internal class DocumentsVaultRepository(private val context: Context) {
     }
 
     suspend fun deleteDocument(document: VaultDocument): Boolean = withContext(Dispatchers.IO) {
-        document.file.parentFile == vaultDirectory && encryption.isEncrypted(document.file) && document.file.delete()
+        document.file.parentFile == vaultDirectory && encryption.isEncrypted(document.file) && VaultRecycleBin(context).moveToTrash(if (document.file.extension.lowercase() in setOf("mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "wma")) "audios" else "documents", document.file)
     }
 }
 
